@@ -1,4 +1,6 @@
-import { COURSES, LEVELS, GLOSSARY, BADGES, TRIAL } from './data.js';
+import { COURSES, LEVELS, GLOSSARY, BADGES, TRIAL, FREE, TOOLS_META } from './data.js';
+import { DAILY } from './ai.js';
+import { QUESTIONS, order, why, nextStep, remaining, pace, isKid, isAdult, localAnswer } from './plan.js';
 import { store } from './store.js';
 import { compoundTool, feesTool, monteCarloTool, timeMachine, fireTool, riskTool, cleanupFigs, growth, ils, short, vt, countTo } from './sims.js';
 
@@ -8,16 +10,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const byId = id => COURSES.find(c => c.id === id);
 const lessonCount = c => c.steps.reduce((n, s) => n + s.lessons.length, 0);
 const minutes = c => c.steps.reduce((n, s) => n + s.lessons.reduce((m, l) => m + l.m, 0), 0);
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isReduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
 
-const TOOLS = [
-  { id: 'compound', t: 'מחשבון ריבית דריבית', d: 'כמה יצטבר מהפקדה חודשית, עם דמי ניהול ואינפלציה.', run: el => compoundTool(el, () => store.user() && store.award('calc')) },
-  { id: 'timemachine', t: 'מכונת הזמן 1995–2024', d: 'שלושים שנה של בורסה אמיתית. תחליטו בכל שנה: בשוק או במזומן. תנצחו את מי שפשוט נשאר בשוק?', run: timeMachine },
-  { id: 'montecarlo', t: 'סימולציית 1,000 עתידים', d: 'מונטה קרלו: מה הסיכוי להגיע ליעד, ומה קורה בתרחישים הגרועים.', run: el => { let mix = 80; try { mix = +(sessionStorage.getItem('mix') || store.user()?.profile.risk || 80); } catch {} monteCarloTool(el, mix); } },
-  { id: 'fees', t: 'כמה עולים דמי הניהול', d: 'שתי קרנות על אותו מדד, הפרש קטן באחוזים וגדול בשקלים.', run: feesTool },
-  { id: 'fire', t: 'מחשבון עצמאות כלכלית', d: 'כמה צריך כדי שהתיק יממן את החיים, ומתי תגיעו לשם.', run: fireTool },
-  { id: 'risk', t: 'שאלון סובלנות סיכון', d: 'שש שאלות, ופרופיל מניות-אג"ח שמתאים לכם.', run: el => riskTool(el, pct => { store.update(u => { u.profile.risk = pct; }); store.award('risk'); toastBadge(); }) }
-];
+const RUN = {
+  compound: el => compoundTool(el, () => store.user() && store.award('calc')),
+  timemachine: timeMachine,
+  montecarlo: el => { let mix = 80; try { mix = +(sessionStorage.getItem('mix') || store.user()?.profile.risk || 80); } catch {} monteCarloTool(el, mix); },
+  fees: feesTool,
+  fire: fireTool,
+  risk: el => riskTool(el, pct => { store.update(u => { u.profile.risk = pct; }); store.award('risk'); toastBadge(); })
+};
+const TOOLS = TOOLS_META.map(t => ({ ...t, run: RUN[t.id] }));
 
 // ---------- רכיבים ----------
 function stairsIcon(color, p = 0, n = 5) {
@@ -27,7 +30,7 @@ function stairsIcon(color, p = 0, n = 5) {
 }
 function courseCard(c) {
   const p = store.canLearn(c.id) ? store.courseProgress(c) : 0;
-  const free = c.id === TRIAL && !store.user();
+  const free = FREE.includes(c.id) && !store.user();
   return `<a class="ccard" href="#course-${c.id}" style="--c:${c.color}">
     <span class="cc-ix">${stairsIcon(c.color, p)}</span>
     <span class="cc-main"><h3>${c.title}</h3><p>${c.short}</p></span>
@@ -70,7 +73,7 @@ function heroArt(svg) {
     s += `<text x="${Math.max(fx, 84)}" y="${fy - 58}" text-anchor="middle" class="hs">${short(rows[30].bal).replace(' מ׳', ' מיליון')} ₪</text>`;
     const path = tops.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y - 14}`).join(' ');
     const climber = `<g class="climber"><circle r="7" cy="-15" class="h-man"/><path d="M-6 -2 Q0 -12 6 -2 Z" class="h-man"/></g>`;
-    if (reduced) s += `<g transform="translate(${fx + sw * .25},${fy})">${climber}</g>`;
+    if (isReduced()) s += `<g transform="translate(${fx + sw * .25},${fy})">${climber}</g>`;
     else s += `<g>${climber}<animateMotion dur="4.2s" fill="freeze" calcMode="linear" path="${path.replace(/(\d)L/g, '$1 L')}" keyPoints="0;1" keyTimes="0;1"/></g>`;
     svg.innerHTML = s;
   };
@@ -86,10 +89,19 @@ V.home = () => ({
     <div class="hero-txt">
       <h1>להשקיע צעד אחר צעד, ולראות את הכסף מטפס.</h1>
       <p class="lead">קורסים קצרים בשלבים: כל מדרגה היא שיעור קצר ובוחן, והבאה נפתחת רק כשהבנתם. בלי ז׳רגון, בלי טיפים חמים, עם סימולציות שמראות איך זה מרגיש באמת.</p>
-      <div class="row"><a class="btn hot" href="${store.user() ? '#me' : '#course-' + TRIAL}">${store.user() ? 'להמשיך ללמוד' : 'לנסות קורס בלי הרשמה'}</a><a class="btn line" href="#tool-timemachine">לנסות את מכונת הזמן</a></div>
+      <div class="hero-cta">${store.path() ? nextCard(store.path()) : `<div class="row"><a class="btn hot" href="#start">לבנות לי מסלול אישי</a><a class="btn line" href="#course-${TRIAL}">לנסות קורס בלי הרשמה</a></div><p class="note">ארבע שאלות, דקה אחת. מתאים מגיל 9.</p>`}</div>
     </div>
     <div class="hero-art"><svg id="hero-svg" role="img" aria-label="מדרגות שגדלות לפי ריבית דריבית: 1,000 ₪ בחודש במשך 30 שנה"></svg>
     <small class="hero-note">כל מדרגה היא 3 שנים של 1,000 ₪ בחודש בתשואה של 7%. חישוב להמחשה.</small></div>
+  </section>
+
+  <section class="band ages">
+    <h2>לכל גיל יש מדרגה ראשונה</h2>
+    <div class="age-grid">
+      <a href="#course-kids" style="--c:#b45309"><b>ילדים, 9–12</b><span>מה זה כסף, איך חוסכים לאופניים, ולמה כסף גדל כמו כדור שלג. שיעורים של 3 דקות, בלי הרשמה ובלי מייל.</span><i>לקורס הילדים</i></a>
+      <a href="#start" style="--c:#1e4d8c"><b>נוער, 13–17</b><span>הזמן הוא היתרון הכי גדול שלכם. מסלול שמתחיל מהבסיס ומגיע להשקעה פשוטה לטווח ארוך.</span><i>לבנות מסלול</i></a>
+      <a href="#start" style="--c:#0b6e3f"><b>מבוגרים</b><span>מתיק ראשון ועד פנסיה וגמל להשקעה, עם מדריך חכם שעונה על שאלות ומתאים לכם את הסדר.</span><i>לבנות מסלול</i></a>
+    </div>
   </section>
 
   <section class="band how">
@@ -161,7 +173,7 @@ V.course = id => {
   </section>
   <section class="band">
     <h2>המדרגות</h2>
-    ${store.isGuestTrial(c.id) ? '<p class="hint">זה קורס ההתנסות: אפשר לעבור את כולו בלי הרשמה, כולל הבחנים. ההתקדמות נשמרת בדפדפן, ועוברת לחשבון ברגע שנרשמים.</p>' : u ? '' : '<p class="hint">המדרגה הראשונה פתוחה לכולם. כדי לשמור התקדמות ולפתוח את הבאות, הירשמו בחינם. את הקורס "הצעד הראשון" אפשר לעבור כולו גם בלי הרשמה.</p>'}
+    ${store.isGuestTrial(c.id) ? '<p class="hint">הקורס הזה פתוח לכולם: אפשר לעבור את כולו בלי הרשמה, כולל הבחנים. ההתקדמות נשמרת בדפדפן, ועוברת לחשבון ברגע שנרשמים.</p>' : u ? '' : '<p class="hint">המדרגה הראשונה פתוחה לכולם. כדי לשמור התקדמות ולפתוח את הבאות, הירשמו בחינם. את הקורסים "הצעד הראשון" ו"כסף בגובה העיניים" אפשר לעבור במלואם גם בלי הרשמה.</p>'}
     <ol class="flight" style="--c:${c.color}">
       ${c.steps.map((st, s) => {
         const open = store.stepUnlocked(c.id, s), passed = store.stepPassed(c.id, s), sc = store.quizScore(c.id, s);
@@ -194,6 +206,7 @@ V.lesson = (id, s, l) => {
     <article class="body">
       <p class="crumb">שיעור ${l + 1} מתוך ${st.lessons.length} · ${ls.m} דקות</p>
       <h1>${ls.t}</h1>
+      <div class="lsn-tools">${'speechSynthesis' in window ? '<button type="button" class="pill" id="say" aria-pressed="false">הקראה בקול</button>' : ''}<a class="pill" href="#ask" id="ask-l">יש לי שאלה על השיעור</a></div>
       <div class="prose">${ls.b}</div>
       <div class="key"><b>השורה התחתונה</b><p>${ls.k}</p></div>
       <div class="task"><b>משימה</b><p>${ls.a}</p></div>
@@ -202,12 +215,24 @@ V.lesson = (id, s, l) => {
         <a class="btn ghost" href="${prevHref}">הקודם</a>
         ${can ? `<button class="btn hot" id="done" type="button">${store.isDone(id, s, l) ? 'להמשיך' : 'סיימתי, הלאה'}</button>` : ''}
       </div>
-      ${u ? '' : can ? '<p class="hint guest">אתם בקורס ההתנסות. ההתקדמות נשמרת בדפדפן הזה. <a href="#signup">פתחו חשבון חינם</a> כדי לשמור אותה, לכתוב הערות ולקבל תעודה.</p>' : needLogin('רוצים לשמור התקדמות, לצבור נקודות ולפתוח את המדרגה הבאה? פתחו חשבון חינם. את הקורס "הצעד הראשון" אפשר לעבור כולו גם בלי הרשמה.')}
+      ${store.path() && can && store.isDone(id, s, l) ? `<p class="hint">המסלול שלכם ממשיך מכאן: <a href="#plan">לראות את המסלול</a>.</p>` : ''}
+      ${u ? '' : can ? '<p class="hint guest">הקורס הזה פתוח בלי הרשמה. ההתקדמות נשמרת בדפדפן הזה. <a href="#signup">פתחו חשבון חינם</a> כדי לשמור אותה, לכתוב הערות ולקבל תעודה.</p>' : needLogin('רוצים לשמור התקדמות, לצבור נקודות ולפתוח את המדרגה הבאה? פתחו חשבון חינם. את הקורסים "הצעד הראשון" ו"כסף בגובה העיניים" אפשר לעבור במלואם גם בלי הרשמה.')}
     </article>
   </section>`,
   mount() {
     const d = document.getElementById('done');
-    if (d) d.addEventListener('click', () => { store.completeLesson(id, s, l); toastBadge(); location.hash = nextHref; });
+    if (d) d.addEventListener('click', () => { store.completeLesson(id, s, l); toastBadge(); speechSynthesis?.cancel?.(); location.hash = nextHref; });
+    document.getElementById('ask-l').addEventListener('click', () => { try { sessionStorage.setItem('madregot.ask.ctx', JSON.stringify({ t: ls.t, c: c.title, k: ls.k })); } catch {} });
+    const say = document.getElementById('say');
+    if (say) say.addEventListener('click', () => {
+      const ss = window.speechSynthesis; if (ss.speaking) { ss.cancel(); return; }
+      const text = [ls.t, ...[...document.querySelectorAll('.prose p, .prose li')].map(x => x.textContent), 'השורה התחתונה: ' + ls.k].join('. ');
+      const ut = new SpeechSynthesisUtterance(text); ut.lang = 'he-IL'; ut.rate = 0.95;
+      const v = ss.getVoices().find(x => /^he|^iw/i.test(x.lang)); if (v) ut.voice = v;
+      else if (ss.getVoices().length) toast('<b>אין קול בעברית במכשיר הזה</b><span>אפשר להוסיף קול עברי בהגדרות הנגישות של המכשיר.</span>');
+      ut.onend = ut.onerror = () => { say.setAttribute('aria-pressed', 'false'); say.textContent = 'הקראה בקול'; };
+      say.setAttribute('aria-pressed', 'true'); say.textContent = 'עצירת ההקראה'; ss.speak(ut);
+    });
     const n = document.getElementById('note'); let t;
     if (n) n.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { store.update(u => { u.notes[key] = n.value; }); document.getElementById('note-s').textContent = 'נשמר'; }, 400); });
   } };
@@ -366,7 +391,7 @@ V.me = () => {
     <div class="me-hi">
       <h1>היי ${esc(u.name)}</h1>
       <p class="lead">${rk.nextName ? `עוד ${rk.to - u.xp} נקודות לדרגת "${rk.nextName}".` : 'הגעתם לפסגה. כל הכבוד.'}</p>
-      ${cont && nx ? `<a class="cont" href="${contHref}" style="--c:${cont.color}"><small>להמשיך מאיפה שעצרתם</small><b>${contTitle}</b><span>${cont.title}</span></a>` : `<a class="cont" href="#courses"><small>מה עכשיו?</small><b>${started.length ? 'סיימתם הכול. אולי סימולציה?' : 'בחרו קורס ראשון'}</b></a>`}
+      ${store.path() ? nextCard(store.path()) + '<p><a href="#plan">למסלול המלא</a></p>' : cont && nx ? `<a class="cont" href="${contHref}" style="--c:${cont.color}"><small>להמשיך מאיפה שעצרתם</small><b>${contTitle}</b><span>${cont.title}</span></a>` : `<a class="cont" href="#courses"><small>מה עכשיו?</small><b>${started.length ? 'סיימתם הכול. אולי סימולציה?' : 'בחרו קורס ראשון'}</b></a>`}
     </div>
     <div class="ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${R}" class="rbg"/><circle cx="70" cy="70" r="${R}" class="rfg" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - pr)}"/></svg>
       <div><b data-count="${u.xp}">0</b><small>נקודות</small><span>${rk.name}</span></div></div>
@@ -430,22 +455,199 @@ V.cert = id => {
 
 V.notfound = () => ({ html: `<section class="band narrow"><h1>הדף לא נמצא</h1><p>אולי המדרגה זזה. נחזור להתחלה?</p><a class="btn" href="#">לדף הבית</a></section>` });
 
+// ---------- המסלול האישי ----------
+const AGE_LABEL = { kid: '9–12', teen: '13–17', young: '18–30', adult: '31+' };
+function nextCard(p, big) {
+  const ids = order(p); const n = nextStep(store, ids);
+  if (!n) return `<div class="next done"><small>המסלול הושלם</small><b>סיימתם את כל המסלול. כל הכבוד!</b><a class="btn" href="#courses">לקורסים נוספים</a></div>`;
+  return `<a class="next ${big ? 'big' : ''}" href="${n.href}" style="--c:${n.c.color}">
+    <small>${isKid(p) ? 'מה עושים עכשיו?' : 'הצעד הבא שלכם'}</small>
+    <b>${n.title}</b><span>${n.label}${n.min ? ` · ${n.min} דקות` : n.quiz ? ' · 2 דקות' : ''}</span>
+    <i class="go-arrow" aria-hidden="true">←</i></a>`;
+}
+
+V.start = () => ({
+  html: `<section class="band narrow start"><p class="crumb">המסלול שלי · דקה אחת</p><div id="sq"></div></section>`,
+  mount() {
+    const box = document.getElementById('sq'); const a = { ...(store.path() || {}) }; let i = 0;
+    const show = () => {
+      const q = QUESTIONS[i]; const opts = (a.age === 'kid' && q.kid) || q.o;
+      box.innerHTML = `<div class="qbar">${QUESTIONS.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>
+        <h1>${q.q}</h1>
+        ${i === 0 ? '<p class="lead">כדי להתאים לכם מסלול. ילדים מגיל 9 מוזמנים, לבד או עם ההורים.</p>' : ''}
+        <div class="answers big">${opts.map(([v, t]) => `<button type="button" class="ans ${a[q.id] === v ? 'sel' : ''}" data-v="${v}">${t}</button>`).join('')}</div>
+        <div class="row">${i ? '<button class="linkbtn" type="button" id="sq-b">חזרה לשאלה הקודמת</button>' : ''}</div>`;
+      box.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => {
+        const raw = b.dataset.v; a[q.id] = typeof opts[0][0] === 'number' ? +raw : raw;
+        if (q.id === 'age' && a.age === 'kid' && !['save', 'understand', 'start'].includes(a.goal)) delete a.goal;
+        if (i + 1 < QUESTIONS.length) { i++; document.documentElement.dataset.dir = 'fwd'; vt(show); }
+        else { store.setPath({ age: a.age, know: a.know, goal: a.goal, time: a.time, at: Date.now() }); location.hash = 'plan'; }
+      }));
+      const back = document.getElementById('sq-b'); if (back) back.addEventListener('click', () => { i--; document.documentElement.dataset.dir = 'back'; vt(show); });
+      box.querySelector('.ans')?.focus({ preventScroll: true });
+    };
+    show();
+  }
+});
+
+V.plan = () => {
+  const p = store.path(); const u = store.user();
+  if (!p) return { html: `<section class="band narrow"><h1>המסלול שלי</h1><p class="lead">ארבע שאלות קצרות, ומקבלים מסלול לימוד שמתאים לגיל, למטרה ולזמן שיש לכם. בסוף כל שיעור תדעו בדיוק מה הצעד הבא.</p><a class="btn hot" href="#start">לבנות לי מסלול</a></section>` };
+  const ai = isAdult(p) && u?.profile.aiPlan; const ids = ai ? ai.order : order(p);
+  const per = pace(p);
+  const list = ids.map(id => byId(id)).filter(Boolean);
+  const total = list.reduce((n, c) => n + remaining(store, c), 0);
+  const weeks = Math.max(1, Math.ceil(total / per));
+  const canAI = isAdult(p) && store.mode === 'firebase';
+  return { html: `
+  <section class="band plan-top">
+    <div>
+      <p class="crumb">המסלול ${u ? 'של ' + esc(u.name) : 'שלכם'} · גיל ${AGE_LABEL[p.age]} · ${p.time} דקות בשבוע</p>
+      <h1>${isKid(p) && p.age === 'kid' ? 'המסלול שלכם מוכן!' : 'המסלול שלכם'}</h1>
+      <p class="lead">${ai ? esc(ai.message) : why(p)}</p>
+      ${nextCard(p, true)}
+      <p class="note">${total ? `בקצב של ${per} שיעורים בשבוע, בערך ${weeks} ${weeks === 1 ? 'שבוע' : 'שבועות'} עד סוף המסלול.` : ''} ${ai?.weekly ? esc(ai.weekly) : ''}</p>
+    </div>
+  </section>
+  <section class="band">
+    <h2>${isKid(p) ? 'המדרגות שלכם' : 'הקורסים במסלול, לפי הסדר'}</h2>
+    <ol class="route">${list.map((c, k) => { const pr = store.canLearn(c.id) ? store.courseProgress(c) : 0; const left = remaining(store, c);
+      return `<li style="--c:${c.color}"><span class="rn">${k + 1}</span><a href="#course-${c.id}"><b>${c.title}</b><small>${c.short}</small>
+        <span class="bar"><span style="width:${Math.round(pr * 100)}%"></span></span>
+        <small class="pct">${pr >= 1 ? 'הושלם' : `${Math.round(pr * 100)}% · עוד ${left} שיעורים ובחנים`}${!store.canLearn(c.id) ? ' · דורש חשבון חינם' : ''}</small></a></li>`; }).join('')}</ol>
+  </section>
+  ${canAI ? `<section class="band split2 smart">
+    <div><h2>התאמה חכמה</h2>
+      <p>המדריך החכם (Gemini) קורא את התשובות, את המטרה שכתבתם בפרופיל ואת ההתקדמות, ומסדר לכם את המסלול מחדש עם הסבר אישי ושלושה צעדים לשבועיים הקרובים.</p>
+      ${u ? `<button class="btn hot" type="button" id="ai-plan">${ai ? 'לעדכן את ההתאמה' : 'להתאים לי את המסלול'}</button><p class="note" id="ai-m" role="status"></p>` : needLogin('ההתאמה החכמה זמינה למשתמשים רשומים. ההרשמה חינם, והמסלול שבניתם יעבור איתכם.')}
+    </div>
+    <div>${ai?.tips?.length ? `<h3>הצעדים לשבועיים הקרובים</h3><ol class="tips">${ai.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : `<h3>אפשר גם לשאול</h3><p>יש שאלה שלא כתובה בשיעורים? <a href="#ask">שאלו את המדריך</a>.</p>`}</div>
+  </section>` : ''}
+  ${isKid(p) ? `<section class="band split2 kidnote"><div><h2>להורים</h2><p>הקורס לילדים פתוח בלי הרשמה ובלי מייל. ההתקדמות נשמרת בדפדפן. מומלץ לעבור יחד על המשימות שבסוף כל שיעור: הן בנויות לשיחה קצרה בבית.</p></div>
+    <div><h3>רוצים לשאול משהו?</h3><p>ב<a href="#ask">מדריך</a> אפשר לחפש כל מילה שלא הבנתם, ולקבל הסבר והפניה לשיעור.</p></div></section>` : ''}
+  <section class="band narrow"><div class="row"><a class="btn ghost" href="#start">לשנות את התשובות</a><a class="btn ghost" href="#courses">לכל הקורסים</a></div></section>`,
+  mount() {
+    const b = document.getElementById('ai-plan'); if (!b) return;
+    b.addEventListener('click', async () => {
+      const m = document.getElementById('ai-m');
+      if (store.aiLeft('plan', DAILY.plan) <= 0) { m.textContent = 'הגעתם למכסה היומית של התאמות. נסו שוב מחר.'; return; }
+      b.disabled = true; b.classList.add('loading'); m.textContent = 'המדריך חושב על המסלול שלכם…';
+      try {
+        const { smartPlan } = await import('./ai.js');
+        const res = await smartPlan(store.app(), { u: store.user(), path: p, progress: progressText(), base: order(p) });
+        store.aiUse('plan'); store.update(x => { x.profile.aiPlan = res; }); route();
+      } catch (e) { console.error(e); b.disabled = false; b.classList.remove('loading'); m.textContent = aiErr(e); }
+    });
+  } };
+};
+const progressText = () => COURSES.filter(c => store.canLearn(c.id) && store.courseProgress(c) > 0).map(c => `${c.title} ${Math.round(store.courseProgress(c) * 100)}%`).join(', ') || 'עוד לא התחיל';
+const aiErr = e => /auth|permission|403|401/i.test(String(e?.message || e)) ? 'המדריך החכם לא זמין כרגע לחשבון הזה. נסו להתחבר מחדש.'
+  : /quota|429|exhausted/i.test(String(e?.message || e)) ? 'המדריך החכם עמוס מאוד היום. נסו שוב מאוחר יותר.' : 'לא הצלחנו לקבל תשובה כרגע. נסו שוב בעוד רגע.';
+
+// ---------- שאלו את המדריך ----------
+// טקסט מהמודל: מבריחים HTML, ואז מאפשרים רק הדגשה, רשימות והפניות לשיעורים ולסימולטורים
+function md(t) {
+  const link = (m, c, s, l, tool) => {
+    if (tool) { const x = TOOLS_META.find(y => y.id === tool); return x ? `<a class="ref" href="#tool-${tool}">${x.t}</a>` : ''; }
+    const ls = byId(c)?.steps[+s]?.lessons[+l]; return ls ? `<a class="ref" href="#lesson-${c}-${s}-${l}">${ls.t}</a>` : '';
+  };
+  const lines = esc(t).replace(/\[\[\s*(?:lesson-(\w+)-(\d+)-(\d+)|tool-(\w+))\s*\]\]/g, (m, c, s, l, tool) => link(m, c, s, l, tool))
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n');
+  let h = '', inList = false;
+  for (const raw of lines) {
+    const ln = raw.trim(); const li = ln.match(/^(?:[-*•]|\d+[.)])\s+(.*)/);
+    if (li) { if (!inList) { h += '<ul>'; inList = true; } h += `<li>${li[1]}</li>`; continue; }
+    if (inList) { h += '</ul>'; inList = false; }
+    if (ln) h += `<p>${ln.replace(/^#+\s*/, '')}</p>`;
+  }
+  return h + (inList ? '</ul>' : '');
+}
+function localReply(q, kid) {
+  const r = localAnswer(q, kid);
+  if (!r) return `<p>${kid ? 'לא מצאתי את זה במילון שלנו. נסו לכתוב מילה אחת, למשל "מניה" או "חיסכון".' : 'לא מצאתי תשובה במילון ובשיעורים. נסו מילת מפתח אחת, למשל "מדד" או "דמי ניהול".'}</p>`;
+  return (r.terms.length ? r.terms.map(x => `<p><b>${x.t}:</b> ${x.d}</p>`).join('') : '')
+    + (r.lessons.length ? `<p>${kid ? 'שיעורים שמסבירים את זה:' : 'שיעורים שיכולים לעזור:'}</p><ul>${r.lessons.map(x => `<li><a class="ref" href="#lesson-${x.c.id}-${x.s}-${x.i}">${x.l.t}</a> <small>${x.c.title}</small></li>`).join('')}</ul>` : '');
+}
+const ASK_KEY = 'madregot.ask';
+V.ask = () => {
+  const p = store.path(), u = store.user(); const kid = isKid(p);
+  const smart = store.mode === 'firebase' && !!u && isAdult(p);
+  let ctx = null; try { ctx = JSON.parse(sessionStorage.getItem(ASK_KEY + '.ctx')); } catch {}
+  const chips = kid ? ['מה זה מניה?', 'איך חוסכים לאופניים?', 'מה זה ריבית?', 'מה זה מדד?']
+    : ['מה ההבדל בין קרן מחקה ל-ETF?', 'כמה לשים בקרן ביטחון?', 'למה דמי ניהול כל כך חשובים?', 'איך מתחילים עם 500 ₪ בחודש?'];
+  const note = smart ? `המדריך החכם (Gemini) עונה על שאלות לימודיות. הוא לא נותן ייעוץ השקעות אישי, ויכול לטעות. נשארו לכם היום ${store.aiLeft('chat', DAILY.chat)} שאלות.`
+    : kid || !p ? 'המדריך מחפש בשבילכם במילון ובכל השיעורים באתר.'
+    : !u ? 'כרגע המדריך מחפש במילון ובשיעורים. <a href="#signup">משתמשים רשומים</a> מקבלים את המדריך החכם, שעונה במילים שלו.'
+    : 'כרגע המדריך מחפש במילון ובשיעורים.';
+  return { html: `<section class="band narrow ask">
+    <h1>${kid ? 'יש לכם שאלה?' : 'שאלו את המדריך'}</h1>
+    <p class="note">${note}</p>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="chips" id="chips">${chips.map(c => `<button type="button" class="pill">${c}</button>`).join('')}</div>
+    <form class="askf" id="askf">
+      ${ctx ? `<p class="ctx">שואלים על: <b>${esc(ctx.t)}</b> <button type="button" class="linkbtn" id="ctx-x" aria-label="בלי הקשר">✕</button></p>` : ''}
+      <textarea id="askq" rows="1" maxlength="600" placeholder="${kid ? 'כתבו כאן שאלה או מילה' : 'כתבו שאלה…'}" aria-label="השאלה שלכם" enterkeyhint="send"></textarea>
+      <button class="btn hot" type="submit" id="asks">שליחה</button>
+    </form>
+    ${smart ? '<button class="linkbtn" type="button" id="clr">לנקות את השיחה</button>' : ''}
+  </section>`,
+  mount() {
+    const chat = document.getElementById('chat'), f = document.getElementById('askf'), q = document.getElementById('askq'), send = document.getElementById('asks');
+    let hist = []; try { hist = JSON.parse(sessionStorage.getItem(ASK_KEY)) || []; } catch {}
+    const persist = () => { try { sessionStorage.setItem(ASK_KEY, JSON.stringify(hist.slice(-20))); } catch {} };
+    const bubble = (role, html) => { const d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end', behavior: isReduced() ? 'auto' : 'smooth' }); return d; };
+    const hello = kid ? '<p>היי! אני המדריך. כתבו לי מילה או שאלה, ואחפש לכם הסבר פשוט ושיעור שמתאים.</p>'
+      : smart ? `<p>היי${u ? ' ' + esc(u.name) : ''}. אפשר לשאול אותי כל דבר על חיסכון, השקעות לטווח ארוך, פנסיה או החומר בקורסים.</p>` : '<p>היי. כתבו שאלה או מונח, ואמצא לכם הסבר ושיעורים מתאימים.</p>';
+    bubble('model', hello);
+    hist.forEach(m => bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : (m.html || md(m.text))));
+    document.getElementById('chips').hidden = hist.length > 0;
+    const fit = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
+    q.addEventListener('input', fit);
+    q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
+    document.getElementById('ctx-x')?.addEventListener('click', e => { sessionStorage.removeItem(ASK_KEY + '.ctx'); ctx = null; e.target.closest('.ctx').remove(); });
+    document.getElementById('clr')?.addEventListener('click', () => { hist = []; persist(); route(); });
+    document.querySelectorAll('#chips .pill').forEach(b => b.addEventListener('click', () => { q.value = b.textContent; f.requestSubmit(); }));
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); const text = q.value.trim(); if (!text || send.disabled) return;
+      q.value = ''; fit(); document.getElementById('chips').hidden = true;
+      bubble('user', `<p>${esc(text)}</p>`);
+      if (!smart) {
+        const html = localReply(text, kid); bubble('model', html);
+        hist.push({ role: 'user', text }, { role: 'model', text: '', html }); persist(); return;
+      }
+      if (store.aiLeft('chat', DAILY.chat) <= 0) { bubble('model sys', '<p>הגעתם למכסת השאלות של היום. בינתיים, הנה מה שמצאתי באתר:</p>' + localReply(text, false)); return; }
+      send.disabled = true; const out = bubble('model typing', '<p class="dots"><i></i><i></i><i></i></p>');
+      try {
+        const { chat: ask } = await import('./ai.js');
+        const reply = await ask(store.app(), { u, path: p, progress: progressText(), context: ctx ? `${ctx.t} (${ctx.c}). השורה התחתונה של השיעור: ${ctx.k}` : '',
+          history: hist.filter(m => m.text).slice(-12), text, onText: t => { out.classList.remove('typing'); out.innerHTML = md(t); } });
+        out.classList.remove('typing'); out.innerHTML = md(reply);
+        store.aiUse('chat'); hist.push({ role: 'user', text }, { role: 'model', text: reply }); persist();
+      } catch (x) {
+        console.error(x); out.classList.remove('typing'); out.classList.add('sys');
+        out.innerHTML = `<p>${aiErr(x)}</p>` + localReply(text, false);
+      } finally { send.disabled = false; q.focus({ preventScroll: true }); }
+    });
+  } };
+};
+
 // ---------- ניתוב ----------
 const ROUTES = [
   [/^(home)?$/, V.home], [/^courses$/, V.courses], [/^course-(\w+)$/, V.course], [/^lesson-(\w+)-(\d+)-(\d+)$/, V.lesson],
   [/^quiz-(\w+)-(\d+)$/, V.quiz], [/^tools$/, V.tools], [/^tool-(\w+)$/, V.tool], [/^mentoring$/, V.mentoring],
-  [/^glossary$/, V.glossary], [/^about$/, V.about], [/^signup$/, V.signup], [/^login$/, V.login], [/^me$/, V.me], [/^cert-(\w+)$/, V.cert]
+  [/^glossary$/, V.glossary], [/^about$/, V.about], [/^signup$/, V.signup], [/^login$/, V.login], [/^me$/, V.me], [/^cert-(\w+)$/, V.cert],
+  [/^start$/, V.start], [/^plan$/, V.plan], [/^ask$/, V.ask]
 ];
 let last = null, booted = false, busy = null;
 const foot = document.querySelector('.foot');
 // עומק של כל עמוד, כדי לדעת אם הולכים קדימה או אחורה
-const depth = h => { const k = h.split('-')[0]; return !h || k === 'home' ? 0 : ({ course: 2, tool: 2, lesson: 3, quiz: 3, cert: 4 })[k] ?? 1; };
+const depth = h => { const k = h.split('-')[0]; return !h || k === 'home' ? 0 : ({ course: 2, tool: 2, lesson: 3, quiz: 3, cert: 4, plan: 2 })[k] ?? 1; };
 const swapPage = (els, cls) => els.forEach(e => { e.classList.remove('page-in', 'page-out'); void e.offsetWidth; e.classList.add(cls); });
 // כל מעבר בין עמודים מונפש: View Transitions כשיש, ובלעדיו אותה תנועה ידנית על התוכן והפוטר יחד
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!booted) { booted = true; render(); swapPage([main, foot], 'page-in'); return; }
-  if (reduced) { render(); return; }
+  if (isReduced()) { render(); return; }
   document.documentElement.dataset.dir = h === last ? 'same' : depth(h) < depth(last ?? '') ? 'back' : 'fwd';
   if (document.startViewTransition) { vt(render); return; }
   clearTimeout(busy); swapPage([main, foot], 'page-out');
@@ -457,18 +659,20 @@ document.addEventListener('click', e => {
   if (!a || a.classList.contains('skip') || e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault();
   const h = a.getAttribute('href').slice(1) || 'home';
-  if (h === (location.hash.slice(1) || 'home')) { window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); document.body.classList.remove('menu'); return; }
+  if (h === (location.hash.slice(1) || 'home')) { window.scrollTo({ top: 0, behavior: isReduced() ? 'auto' : 'smooth' }); document.body.classList.remove('menu'); return; }
   location.hash = h;
 });
 function render() {
   const h = decodeURIComponent(location.hash.slice(1));
   cleanupFigs(); if (heroArt.ro) { heroArt.ro.disconnect(); heroArt.ro = null; }
+  try { if (window.speechSynthesis?.speaking) speechSynthesis.cancel(); } catch {}
   let view = null;
   for (const [re, fn] of ROUTES) { const m = h.match(re); if (m) { view = fn(...m.slice(1)); break; } }
   view ||= V.notfound();
   main.innerHTML = view.html; view.mount && view.mount();
   if (last !== h) { window.scrollTo({ top: 0, behavior: 'instant' }); last = h; }
   const sec = h.split('-')[0];
+  document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (!sec && a.dataset.n === 'home') || (a.dataset.n === 'plan' && sec === 'start') || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec))));
   document.querySelectorAll('.nav a[data-n]').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec)) || (a.dataset.n === 'tools' && sec === 'tool')));
   const u = store.user();
   const acctHtml = u
@@ -479,6 +683,34 @@ function render() {
   const t = main.querySelector('h1'); document.title = (t && h ? t.textContent.slice(0, 40) + ' · ' : '') + 'מדרגות';
 }
 window.addEventListener('hashchange', route);
+
+// ---------- נגישות: גודל טקסט, ניגודיות, קישורים מודגשים, גופן קריא, בלי תנועה ----------
+{
+  const KEY = 'madregot.a11y', root = document.documentElement;
+  const OPTS = [['fz', 'גודל טקסט', ['רגיל', 'גדול', 'גדול מאוד']], ['hc', 'ניגודיות גבוהה'], ['ul', 'הדגשת קישורים'], ['rd', 'גופן קריא ומרווח'], ['calm', 'עצירת אנימציות']];
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const apply = () => {
+    root.style.setProperty('--fz', [1, 1.15, 1.3][st.fz || 0]);
+    for (const [k] of OPTS.slice(1)) root.classList.toggle(k, !!st[k]);
+    try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {}
+  };
+  const panel = document.getElementById('a11y'), btn = document.getElementById('a11y-b');
+  const draw = () => {
+    panel.innerHTML = `<h2>נגישות</h2>
+      <div class="a-fz" role="group" aria-label="גודל טקסט">${OPTS[0][2].map((t, i) => `<button type="button" class="pill ${(st.fz || 0) === i ? 'on' : ''}" data-fz="${i}" style="font-size:${15 + i * 3}px">${t}</button>`).join('')}</div>
+      ${OPTS.slice(1).map(([k, t]) => `<label class="a-sw"><input type="checkbox" data-k="${k}" ${st[k] ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+      <button type="button" class="linkbtn" id="a-rs">איפוס</button>
+      <p class="note">נתקלתם בבעיית נגישות? כתבו לנו דרך <a href="#mentoring">עמוד יצירת הקשר</a>.</p>`;
+    panel.querySelectorAll('[data-fz]').forEach(b => b.addEventListener('click', () => { st.fz = +b.dataset.fz; apply(); draw(); }));
+    panel.querySelectorAll('[data-k]').forEach(b => b.addEventListener('change', () => { st[b.dataset.k] = b.checked; apply(); }));
+    panel.querySelector('#a-rs').addEventListener('click', () => { st = {}; apply(); draw(); });
+  };
+  const toggle = open => { open ??= panel.hidden; panel.hidden = !open; btn.setAttribute('aria-expanded', open); if (open) { draw(); panel.querySelector('button')?.focus(); } };
+  btn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+  document.addEventListener('click', e => { if (!panel.hidden && !e.composedPath().includes(panel)) toggle(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); btn.focus(); } });
+  apply();
+}
 document.getElementById('burger').addEventListener('click', () => document.body.classList.toggle('menu'));
 store.init(route).finally(route);
 }

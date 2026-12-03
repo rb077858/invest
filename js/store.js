@@ -3,7 +3,7 @@
 //  firebase – כשקיים firebaseConfig בקובץ js/firebase-config.js: התחברות ב-Firebase Auth
 //             (מייל+סיסמה וגוגל) והתקדמות במסמך users/{uid} ב-Firestore.
 //  local    – בלי קונפיגורציה: הכול נשמר ב-localStorage של הדפדפן (מצב הדגמה).
-import { COURSES, BADGES, RANKS, TRIAL } from './data.js';
+import { COURSES, BADGES, RANKS, FREE } from './data.js';
 
 const KEY = 'madregot.v1';
 const GKEY = 'madregot.guest';
@@ -15,7 +15,7 @@ function guest() {
   return guestMem;
 }
 function saveGuest() { try { localStorage.setItem(GKEY, JSON.stringify(guestMem)); } catch {} }
-const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 let mem = null, fb = null, saveTimer = null;
 
 function load() {
@@ -89,7 +89,7 @@ export const store = {
         import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')
       ]);
       const a = app.initializeApp(cfg);
-      fb = { ...auth, ...fs, auth: auth.getAuth(a), db: fs.getFirestore(a) };
+      fb = { ...auth, ...fs, app: a, auth: auth.getAuth(a), db: fs.getFirestore(a) };
       fb.auth.languageCode = 'he';
       mem = null; load(); this.mode = 'firebase';
       let first = true;
@@ -147,12 +147,29 @@ export const store = {
     const d = load(); d.waitlist.push({ ...entry, at: Date.now() }); save();
   },
 
+  // ---- המסלול האישי ----
+  app() { return fb?.app || null; },
+  path() { const u = this.user(); return (u ? u.profile.path : guest().path) || null; },
+  setPath(p) {
+    if (this.user()) this.update(u => { u.profile.path = p; delete u.profile.aiPlan; });
+    else { guest().path = p; saveGuest(); }
+  },
+  // מונה שימוש יומי במדריך החכם (נשמר בפרופיל, מתאפס כל יום)
+  aiLeft(kind, max) {
+    const u = this.user(); if (!u) return 0;
+    const t = new Date().toDateString(), a = u.profile.ai;
+    return max - (a && a.day === t ? a[kind] || 0 : 0);
+  },
+  aiUse(kind) {
+    this.update(u => { const t = new Date().toDateString(); if (u.profile.ai?.day !== t) u.profile.ai = { day: t }; u.profile.ai[kind] = (u.profile.ai[kind] || 0) + 1; });
+  },
+
   // ---- התקדמות ----
   lessonKey: (c, s, l) => `${c}-${s}-${l}`,
   stepKey: (c, s) => `${c}-${s}`,
   // מי "מחזיק" את ההתקדמות בקורס: המשתמש המחובר, או אורח בקורס ההתנסות
-  _who(c) { return this.user() || (c === TRIAL ? guest() : null); },
-  isGuestTrial(c) { return !this.user() && c === TRIAL; },
+  _who(c) { return this.user() || (FREE.includes(c) ? guest() : null); },
+  isGuestTrial(c) { return !this.user() && FREE.includes(c); },
   canLearn(c) { return !!this._who(c); },
   isDone(c, s, l) { return !!this._who(c)?.done[this.lessonKey(c, s, l)]; },
   quizScore(c, s) { return this._who(c)?.quiz[this.stepKey(c, s)] ?? null; },
@@ -193,18 +210,21 @@ export const store = {
   },
   _edit(c, fn) {
     if (this.user()) return this.update(fn);
-    if (c === TRIAL) { fn(guest()); saveGuest(); }
+    if (FREE.includes(c)) { fn(guest()); saveGuest(); }
   },
   // מעביר את ההתקדמות של האורח לחשבון שנכנס עכשיו
   _mergeGuest() {
     const g = guest(), u = this.user();
+    if (g.path && u && !u.profile.path) { u.profile = { ...u.profile, path: g.path }; save(); }
     if (!u || (!Object.keys(g.done).length && !Object.keys(g.quiz).length)) return;
     for (const [k, t] of Object.entries(g.done)) if (!u.done[k]) { u.done[k] = t; u.xp += 10; }
     for (const [k, v] of Object.entries(g.quiz)) { const p = u.quiz[k] ?? 0; if (v >= 0.7 && p < 0.7) u.xp += 30; u.quiz[k] = Math.max(p, v); }
     for (const [k, v] of Object.entries(g.notes)) if (v && !u.notes[k]) u.notes[k] = v;
     for (const d of g.days) if (!u.days.includes(d)) u.days.push(d);
-    const course = COURSES.find(x => x.id === TRIAL);
-    if (course && this.courseDone(course) && !u.badges['done-' + TRIAL]) { u.badges['done-' + TRIAL] = Date.now(); u.xp += 100; }
+    for (const id of FREE) {
+      const course = COURSES.find(x => x.id === id);
+      if (course && this.courseDone(course) && !u.badges['done-' + id]) { u.badges['done-' + id] = Date.now(); u.xp += 100; }
+    }
     this._checkBadges(u); this._newBadge = null;
     guestMem = { done: {}, quiz: {}, notes: {}, days: [], badges: {}, xp: 0 }; saveGuest();
     save();

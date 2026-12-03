@@ -2,7 +2,7 @@
 // הגרפים מצוירים ב-SVG לפי הגודל האמיתי של התיבה ומתעדכנים כשהיא משנה גודל.
 
 export const nf = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
 // מעבר רך בין שני מצבים של אותו מסך (View Transitions, ובלעדיו פשוט מחליפים)
 export function vt(fn) {
   if (!document.startViewTransition || calm()) { fn(); return; }
