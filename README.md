@@ -13,6 +13,9 @@ python3 -m http.server 8000
 # ואז לפתוח http://localhost:8000
 ```
 
+## פריסה ומטמון
+`firebase deploy` מריץ קודם את `scripts/build.sh`, שמעתיק את האתר ל-`dist/` ומחליף `__V__` בכתובות הקבצים במספר גרסה חדש. כך כל גולש מקבל מיד את הגרסה האחרונה, ולא עותק ישן מהמטמון של הדפדפן.
+
 ## מבנה
 | קובץ | תפקיד |
 |---|---|
@@ -37,7 +40,7 @@ python3 -m http.server 8000
    npm i -g firebase-tools
    firebase login
    firebase use --add        # בוחרים את הפרויקט
-   firebase deploy           # חוקי Firestore + אחסון האתר
+   firebase deploy           # בונה את dist (scripts/build.sh) ומעלה את חוקי Firestore והאתר
    ```
    אפשר גם להדביק ידנית את `firestore.rules` ב-Console תחת Firestore → Rules.
 6. אם האתר יושב על דומיין משלכם: **Authentication → Settings → Authorized domains** ← להוסיף אותו.
