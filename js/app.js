@@ -23,15 +23,19 @@ const TOOLS = [
 function stairsIcon(color, p = 0, n = 5) {
   const f = Math.round(p * n);
   return `<svg class="stairs" viewBox="0 0 100 60" aria-hidden="true">${Array.from({ length: n }, (_, i) =>
-    `<rect x="${100 - (i + 1) * 20}" y="${60 - (i + 1) * 12}" width="20" height="${(i + 1) * 12}" fill="${i < f ? color : 'currentColor'}" opacity="${i < f ? 1 : .14}"/>`).join('')}</svg>`;
+    `<rect x="${100 - (i + 1) * 20}" y="${60 - (i + 1) * 12}" width="${i === n - 1 ? 20 : 19}" height="${(i + 1) * 12}" fill="${i < f ? (color || 'currentColor') : 'currentColor'}" opacity="${i < f ? 1 : .13}"/>`).join('')}</svg>`;
 }
 function courseCard(c) {
   const p = store.canLearn(c.id) ? store.courseProgress(c) : 0;
+  const free = c.id === TRIAL && !store.user();
   return `<a class="ccard" href="#course-${c.id}" style="--c:${c.color}">
-    <div class="ccard-top">${stairsIcon(c.color, p)}<span class="tag ${c.id === TRIAL && !store.user() ? 'free' : ''}">${c.id === TRIAL && !store.user() ? 'לנסות בלי הרשמה' : LEVELS[c.level]}</span></div>
-    <h3>${c.title}</h3><p>${c.short}</p>
-    <div class="meta"><span>${c.steps.length} מדרגות</span><span>${lessonCount(c)} שיעורים</span><span>${minutes(c)} דק׳</span></div>
-    ${p ? `<div class="bar"><span style="width:${Math.round(p * 100)}%"></span></div><small class="pct">${Math.round(p * 100)}% הושלמו</small>` : ''}
+    <span class="cc-ix">${stairsIcon(c.color, p)}</span>
+    <span class="cc-main"><h3>${c.title}</h3><p>${c.short}</p></span>
+    <span class="cc-side">
+      <span class="tag ${free ? 'free' : ''}">${free ? 'לנסות בלי הרשמה' : LEVELS[c.level]}</span>
+      <span class="meta"><span>${c.steps.length} מדרגות</span><span>${lessonCount(c)} שיעורים</span><span>${minutes(c)} דק׳</span></span>
+      ${p ? `<span class="bar"><span style="width:${Math.round(p * 100)}%"></span></span><small class="pct">${Math.round(p * 100)}% הושלמו</small>` : ''}
+    </span>
   </a>`;
 }
 function toast(html) {
@@ -51,22 +55,21 @@ function heroArt(svg) {
     const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
     const n = 10, pad = Math.max(16, W * .04), base = 26, sw = (W - pad * 2) / n, top = 96;
     const max = rows[30].bal; const hOf = i => 18 + (H - base - top - 18) * rows[(i + 1) * 3].bal / max;
-    let s = `<defs><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".98"/><stop offset="1" stop-color="#cfd5ff" stop-opacity=".9"/></linearGradient></defs>`;
-    s += `<rect x="0" y="${H - base}" width="${W}" height="${base}" fill="#0f1aa0"/>`;
+    let s = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="h-bg"/><line x1="0" y1="0" x2="0" y2="6" class="h-ln"/></pattern></defs>`;
+    s += `<line x1="0" x2="${W}" y1="${H - base}" y2="${H - base}" class="h-ground"/>`;
     const tops = [];
     for (let i = 0; i < n; i++) {
       const x = W - pad - (i + 1) * sw, h = hOf(i), y = H - base - h;
       tops.push([x + sw / 2, y]);
-      s += `<rect x="${x + 6}" y="${y + 6}" width="${sw}" height="${h}" fill="#0a137a" opacity=".45"/>`;
-      s += `<rect x="${x}" y="${y}" width="${sw - 2}" height="${h}" fill="url(#hg)"/>`;
-      s += `<rect x="${x}" y="${y}" width="${sw - 2}" height="5" fill="#00a862"/>`;
-      if (W >= 640 && i % 2 === 1) s += `<text x="${x + sw / 2}" y="${y + 26}" text-anchor="middle" class="hl">${labels[(i - 1) / 2]}</text>`;
+      s += `<rect x="${x}" y="${y}" width="${sw}" height="${h - base * 0 }" fill="url(#hatch)" class="h-step"/>`;
+      s += `<path d="M${x} ${y + h} V${y} H${x + sw}" class="h-edge"/>`;
+      if (W >= 640 && i % 2 === 0) s += `<text x="${x + sw / 2}" y="${y - 12}" text-anchor="middle" class="hl">${labels[i / 2]}</text>`;
     }
     const [fx, fy] = tops[n - 1];
-    s += `<line x1="${fx}" y1="${fy}" x2="${fx}" y2="${fy - 46}" stroke="#fff" stroke-width="2"/><path d="M${fx} ${fy - 46} l-26 8 l26 8z" fill="#ff7a1a"/>`;
+    s += `<line x1="${fx}" y1="${fy}" x2="${fx}" y2="${fy - 46}" class="h-pole"/><path d="M${fx} ${fy - 46} l-28 9 l28 9z" class="h-flag"/>`;
     s += `<text x="${Math.max(fx, 84)}" y="${fy - 58}" text-anchor="middle" class="hs">${short(rows[30].bal).replace(' מ׳', ' מיליון')} ₪</text>`;
     const path = tops.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y - 14}`).join(' ');
-    const climber = `<g class="climber"><circle r="8" cy="-14" fill="#ff7a1a"/><rect x="-7" y="-6" width="14" height="10" rx="5" fill="#ff7a1a"/></g>`;
+    const climber = `<g class="climber"><circle r="7" cy="-15" class="h-man"/><path d="M-6 -2 Q0 -12 6 -2 Z" class="h-man"/></g>`;
     if (reduced) s += `<g transform="translate(${fx + sw * .25},${fy})">${climber}</g>`;
     else s += `<g>${climber}<animateMotion dur="4.2s" fill="freeze" calcMode="linear" path="${path.replace(/(\d)L/g, '$1 L')}" keyPoints="0;1" keyTimes="0;1"/></g>`;
     svg.innerHTML = s;
@@ -93,7 +96,7 @@ V.home = () => ({
     <h2>ככה עולים במדרגות</h2>
     <div class="how-grid">
       ${[['שיעור קצר', 'חמש דקות קריאה, דוגמה מספרית ומשימה אחת לביצוע.'], ['בוחן של שתי דקות', '70% ומעלה פותח את המדרגה הבאה. טעיתם? מקבלים הסבר.'], ['סימולציה', 'מרגישים את החומר: משברים, דמי ניהול, ריבית דריבית.'], ['אזור אישי', 'נקודות, תגים, רצף ימים, הערות ותעודת סיום.']]
-        .map(([t, d], i) => `<div class="how-i">${stairsIcon('#1d2bd8', (i + 1) / 4, 4)}<h3>${t}</h3><p>${d}</p></div>`).join('')}
+        .map(([t, d], i) => `<div class="how-i">${stairsIcon('', (i + 1) / 4, 4)}<h3>${t}</h3><p>${d}</p></div>`).join('')}
     </div>
   </section>
 
@@ -380,7 +383,7 @@ V.me = () => {
     <div class="card"><h2>פעילות ב-12 השבועות האחרונים</h2>
       <div class="heat" aria-label="ימי למידה">${cells.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</div>
       <h2>תגים</h2>
-      <div class="badges">${BADGES.map(b => `<div class="bdg ${u.badges[b.id] ? 'on' : ''}" title="${b.d}">${stairsIcon('#ff7a1a', u.badges[b.id] ? 1 : 0, 3)}<b>${b.t}</b><small>${b.d}</small></div>`).join('')}</div>
+      <div class="badges">${BADGES.map(b => `<div class="bdg ${u.badges[b.id] ? 'on' : ''}" title="${b.d}">${stairsIcon('', u.badges[b.id] ? 1 : 0, 3)}<b>${b.t}</b><small>${b.d}</small></div>`).join('')}</div>
     </div>
     <div class="card"><h2>ההערות שלי</h2>
       ${notes.length ? `<ul class="notes-l">${notes.map(([k, v]) => { const [cid, s, l] = k.split('-'); const c = byId(cid); const ls = c?.steps[+s]?.lessons[+l]; return ls ? `<li><a href="#lesson-${k}">${ls.t}</a><p>${esc(v)}</p></li>` : ''; }).join('')}</ul>` : '<p class="empty">עוד אין הערות. בכל שיעור יש מקום לכתוב מה לקחתם ממנו.</p>'}
