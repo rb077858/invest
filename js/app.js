@@ -630,7 +630,7 @@ V.ask = () => {
     <div class="chips" id="chips">${chips.map(c => `<button type="button" class="pill">${c}</button>`).join('')}</div>
     <form class="askf" id="askf">
       ${ctx ? `<p class="ctx">שואלים על: <b>${esc(ctx.t)}</b> <button type="button" class="linkbtn" id="ctx-x" aria-label="בלי הקשר">✕</button></p>` : ''}
-      <textarea id="askq" rows="1" maxlength="600" placeholder="${kid ? 'כתבו כאן שאלה או מילה' : 'כתבו שאלה…'}" aria-label="השאלה שלכם" enterkeyhint="send"></textarea>
+      <textarea id="askq" rows="1" readonly maxlength="600" placeholder="${kid ? 'כתבו כאן שאלה או מילה' : 'כתבו שאלה…'}" aria-label="השאלה שלכם" enterkeyhint="send"></textarea>
       <button class="btn hot" type="submit" id="asks">שליחה</button>
     </form>
   </section>`,
@@ -649,11 +649,21 @@ V.ask = () => {
     toEnd(false);
     // מקלדת בטלפון: הצ'אט ממלא בדיוק את החלק הגלוי של המסך, בלי שהעמוד יקפוץ
     const vv = window.visualViewport, root = document.documentElement;
+    // המקלדת נפתחת רק כשנוגעים בתיבה עצמה, לא מנגיעה שנפלה עליה בטעות במעבר בין עמודים
+    const arm = () => q.removeAttribute('readonly');
+    q.addEventListener('touchstart', arm, { passive: true }); q.addEventListener('keydown', arm);
+    // קורא מסך (הקשה כפולה) שולח רק click: מקבלים אותו, חוץ מבשבריר השנייה הראשונה שבה זו כנראה נגיעה שנפלה מהעמוד הקודם
+    const born = Date.now();
+    q.addEventListener('click', () => { if (q.readOnly && Date.now() - born > 700) { arm(); q.blur(); q.focus(); } });
+    setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches) arm(); }, 0);
     const fitVV = () => { if (!vv) return; root.style.setProperty('--vvh', vv.height + 'px'); root.style.setProperty('--vvtop', vv.offsetTop + 'px'); if (document.body.classList.contains('kb')) toEnd(false); };
-    const kbOn = () => { if (!matchMedia('(pointer: coarse)').matches) return; document.body.classList.add('kb'); fitVV(); setTimeout(fitVV, 300); };
-    const kbOff = () => { document.body.classList.remove('kb'); window.scrollTo(0, 0); };
+    // בזמן שהמקלדת עולה מודדים שוב ושוב, כדי שכפתור השליחה יישאר תמיד מעליה
+    let follow = 0;
+    const track = until => { cancelAnimationFrame(follow); const t0 = performance.now(); const step = () => { fitVV(); if (performance.now() - t0 < until) follow = requestAnimationFrame(step); }; step(); };
+    const kbOn = () => { if (q.readOnly) { q.blur(); return; } if (!matchMedia('(pointer: coarse)').matches) return; document.body.classList.add('kb'); track(900); };
+    const kbOff = () => { cancelAnimationFrame(follow); document.body.classList.remove('kb'); window.scrollTo(0, 0); };
     q.addEventListener('focus', kbOn); q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) kbOff(); }, 120));
-    if (vv) { vv.addEventListener('resize', fitVV); vv.addEventListener('scroll', fitVV); V.ask.off = () => { vv.removeEventListener('resize', fitVV); vv.removeEventListener('scroll', fitVV); kbOff(); }; }
+    if (vv) { vv.addEventListener('resize', fitVV); vv.addEventListener('scroll', fitVV); V.ask.off = () => { cancelAnimationFrame(follow); vv.removeEventListener('resize', fitVV); vv.removeEventListener('scroll', fitVV); kbOff(); }; }
     // לחיצה על שליחה לא סוגרת את המקלדת
     send.addEventListener('pointerdown', e => { if (document.activeElement === q) e.preventDefault(); });
     document.getElementById('chips').hidden = hist.length > 0;

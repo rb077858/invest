@@ -523,7 +523,8 @@ body.chatmode .ask{height:calc(100dvh - var(--toph,70px) - var(--tabh,0px));padd
 body.chatmode.kb{overflow:hidden}
 body.chatmode.kb .ask{position:fixed;inset-inline:0;top:var(--vvtop,0px);height:var(--vvh,100dvh);z-index:40;background:var(--bg);padding:10px 12px;animation:none}
 body.chatmode.kb .ask-note,body.chatmode.kb .chips{display:none}
-body.chatmode.kb .ask h1{font-size:calc(22px*var(--fz,1))}
+body.chatmode.kb .ask-h{display:none}
+body.chatmode.kb .ask{gap:8px;padding:8px 10px}
 body.chatmode.kb .tabbar{display:none}
 
 /* ---------- lesson tools ---------- */
