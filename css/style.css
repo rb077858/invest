@@ -19,12 +19,26 @@ html{scroll-padding-top:80px;scroll-behavior:smooth}
 /* תנועה: שום דבר לא קופץ. עמודים מתחלפים בדהייה ועלייה קלה, תוכן חדש נכנס בהדרגה */
 @view-transition{navigation:auto}
 .top{view-transition-name:top}
-::view-transition-old(root){animation:vt-out .2s ease-in both}
-::view-transition-new(root){animation:vt-in .38s cubic-bezier(.2,.7,.2,1) both}
-@keyframes vt-out{to{opacity:0;transform:translateY(-8px)}}
-@keyframes vt-in{from{opacity:0;transform:translateY(14px)}}
-main.leave{opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s}
-main.enter{animation:vt-in .38s cubic-bezier(.2,.7,.2,1) backwards}
+/* מעבר עמוד: הישן יוצא קודם, ורק אז החדש מחליק פנימה. בלי חפיפה ובלי הבהוב.
+   קדימה (עמוק יותר באתר) החדש נכנס משמאל, כמו דף שמתהפך בעברית; אחורה מימין. */
+::view-transition-group(root){animation-duration:.6s}
+::view-transition-old(root){animation:vt-out .24s cubic-bezier(.4,0,1,1) both;mix-blend-mode:normal}
+::view-transition-new(root){animation:vt-in .46s cubic-bezier(.16,.8,.24,1) .2s both;mix-blend-mode:normal}
+:root[data-dir=back]::view-transition-old(root){animation-name:vt-out-b}
+:root[data-dir=back]::view-transition-new(root){animation-name:vt-in-b}
+@keyframes vt-out{to{opacity:0;transform:translateX(36px)}}
+@keyframes vt-in{from{opacity:0;transform:translateX(-48px)}}
+@keyframes vt-out-b{to{opacity:0;transform:translateX(-36px)}}
+@keyframes vt-in-b{from{opacity:0;transform:translateX(48px)}}
+@keyframes fade-in{from{opacity:0}}
+.page-out{animation:vt-out .24s cubic-bezier(.4,0,1,1) both}
+.page-in{animation:vt-in .46s cubic-bezier(.16,.8,.24,1) both}
+:root[data-dir=back] .page-out{animation-name:vt-out-b}
+:root[data-dir=same]::view-transition-old(root),:root[data-dir=same] .page-out{animation:fade-out .18s both}
+:root[data-dir=same]::view-transition-new(root),:root[data-dir=same] .page-in{animation:fade-in .3s .12s both}
+@keyframes fade-out{to{opacity:0}}
+:root[data-dir=back] .page-in{animation-name:vt-in-b}
+.acct>*{animation:fade-in .3s backwards}
 @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98)}}
 @keyframes grow{from{transform:scaleX(0)}}
 .cgrid>*,.tgrid>*,.how-grid>*,.flight>li,.badges>*,.tools-mini>*,.answers>*,.rq>li,.myc>li,.gloss>div,.plans>li{animation:pop .45s cubic-bezier(.2,.7,.2,1) backwards}

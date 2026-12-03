@@ -433,15 +433,30 @@ const ROUTES = [
   [/^quiz-(\w+)-(\d+)$/, V.quiz], [/^tools$/, V.tools], [/^tool-(\w+)$/, V.tool], [/^mentoring$/, V.mentoring],
   [/^glossary$/, V.glossary], [/^about$/, V.about], [/^signup$/, V.signup], [/^login$/, V.login], [/^me$/, V.me], [/^cert-(\w+)$/, V.cert]
 ];
-let last = null, booted = false;
-// כל מעבר בין עמודים מונפש: View Transitions כשיש, ובלעדיו דהייה ידנית
+let last = null, booted = false, busy = null;
+const foot = document.querySelector('.foot');
+// עומק של כל עמוד, כדי לדעת אם הולכים קדימה או אחורה
+const depth = h => { const k = h.split('-')[0]; return !h || k === 'home' ? 0 : ({ course: 2, tool: 2, lesson: 3, quiz: 3, cert: 4 })[k] ?? 1; };
+const swapPage = (els, cls) => els.forEach(e => { e.classList.remove('page-in', 'page-out'); void e.offsetWidth; e.classList.add(cls); });
+// כל מעבר בין עמודים מונפש: View Transitions כשיש, ובלעדיו אותה תנועה ידנית על התוכן והפוטר יחד
 function route() {
-  if (!booted) { booted = true; render(); main.classList.add('enter'); return; }
-  if (document.startViewTransition && !reduced) { vt(render); return; }
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!booted) { booted = true; render(); swapPage([main, foot], 'page-in'); return; }
   if (reduced) { render(); return; }
-  main.classList.remove('enter'); main.classList.add('leave');
-  setTimeout(() => { render(); main.classList.remove('leave'); void main.offsetWidth; main.classList.add('enter'); }, 180);
+  document.documentElement.dataset.dir = h === last ? 'same' : depth(h) < depth(last ?? '') ? 'back' : 'fwd';
+  if (document.startViewTransition) { vt(render); return; }
+  clearTimeout(busy); swapPage([main, foot], 'page-out');
+  busy = setTimeout(() => { render(); swapPage([main, foot], 'page-in'); }, 240);
 }
+// קישורים פנימיים: בלי הגלילה האוטומטית של הדפדפן לפני המעבר
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || a.classList.contains('skip') || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const h = a.getAttribute('href').slice(1) || 'home';
+  if (h === (location.hash.slice(1) || 'home')) { window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); document.body.classList.remove('menu'); return; }
+  location.hash = h;
+});
 function render() {
   const h = decodeURIComponent(location.hash.slice(1));
   cleanupFigs(); if (heroArt.ro) { heroArt.ro.disconnect(); heroArt.ro = null; }
@@ -453,9 +468,10 @@ function render() {
   const sec = h.split('-')[0];
   document.querySelectorAll('.nav a[data-n]').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec)) || (a.dataset.n === 'tools' && sec === 'tool')));
   const u = store.user();
-  document.getElementById('acct').innerHTML = u
+  const acctHtml = u
     ? `<a class="me-btn ${sec === 'me' ? 'on' : ''}" href="#me"><span class="av">${esc(u.name.trim()[0] || '?')}</span><span>האזור האישי</span></a>`
     : `<a class="lnk" href="#login">כניסה</a><a class="btn sm hot" href="#signup">הרשמה</a>`;
+  const acct = document.getElementById('acct'); if (acct.dataset.h !== acctHtml) { acct.innerHTML = acctHtml; acct.dataset.h = acctHtml; }
   document.body.classList.remove('menu');
   const t = main.querySelector('h1'); document.title = (t && h ? t.textContent.slice(0, 40) + ' · ' : '') + 'מדרגות';
 }
