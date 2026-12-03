@@ -50,7 +50,7 @@ export function why(p) {
 export function nextStep(store, ids) {
   for (const id of ids) {
     const c = COURSES.find(x => x.id === id); if (!c) continue;
-    if (!store.canLearn(id)) return { c, href: `#course-${id}`, title: c.title, label: 'צריך חשבון כדי להמשיך', locked: true };
+    if (!store.canLearn(id)) return { c, href: '#signup', title: 'פותחים חשבון חינם', label: `וממשיכים ל"${c.title}"`, locked: true };
     const nx = store.nextLesson(c); if (!nx) continue;
     if (nx.quiz) return { c, href: `#quiz-${id}-${nx.s}`, title: `בוחן מדרגה ${nx.s + 1}: ${c.steps[nx.s].title}`, label: c.title, quiz: true };
     return { c, href: `#lesson-${id}-${nx.s}-${nx.l}`, title: c.steps[nx.s].lessons[nx.l].t, label: `${c.title} · מדרגה ${nx.s + 1}`, min: c.steps[nx.s].lessons[nx.l].m };

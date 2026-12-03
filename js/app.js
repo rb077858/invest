@@ -30,7 +30,7 @@ function stairsIcon(color, p = 0, n = 5) {
 }
 function courseCard(c) {
   const p = store.canLearn(c.id) ? store.courseProgress(c) : 0;
-  const free = FREE.includes(c.id) && !store.user();
+  const free = c.id === store.trial() && !store.user();
   return `<a class="ccard" href="#course-${c.id}" style="--c:${c.color}">
     <span class="cc-ix">${stairsIcon(c.color, p)}</span>
     <span class="cc-main"><h3>${c.title}</h3><p>${c.short}</p></span>
@@ -48,6 +48,13 @@ function toast(html) {
 function toastBadge() { const b = store.popBadge(); if (b) toast(`<b>תג חדש: ${b.t}</b><span>${b.d}</span>`); }
 function needLogin(msg) {
   return `<div class="gate"><p>${msg}</p><div class="row"><a class="btn" href="#signup">הרשמה חינם</a><a class="btn ghost" href="#login">כבר יש לי חשבון</a></div></div>`;
+}
+
+// מה רואה מי שאין לו חשבון בקורס נעול: למה, ומה כן פתוח לו
+function lockedNote() {
+  const t = byId(store.trial());
+  return `<div class="gate"><p><b>הקורס הזה נפתח עם חשבון חינם.</b> בלי חשבון אפשר לעבור קורס התנסות אחד במלואו: <a href="#course-${t.id}">${t.title}</a>. חשבון שומר את ההתקדמות, פותח את כל הקורסים ונותן תעודות${isKid(store.path()) ? '' : ' ומדריך חכם'}.</p>
+    <div class="row"><a class="btn hot" href="#signup">הרשמה חינם</a><a class="btn ghost" href="#login">כבר יש לי חשבון</a></div></div>`;
 }
 
 // ---------- איור הפתיחה: מדרגות שצומחות בריבית דריבית ----------
@@ -89,7 +96,7 @@ V.home = () => ({
     <div class="hero-txt">
       <h1>להשקיע צעד אחר צעד, ולראות את הכסף מטפס.</h1>
       <p class="lead">קורסים קצרים בשלבים: כל מדרגה היא שיעור קצר ובוחן, והבאה נפתחת רק כשהבנתם. בלי ז׳רגון, בלי טיפים חמים, עם סימולציות שמראות איך זה מרגיש באמת.</p>
-      <div class="hero-cta">${store.path() ? nextCard(store.path()) : `<div class="row"><a class="btn hot" href="#start">לבנות לי מסלול אישי</a><a class="btn line" href="#course-${TRIAL}">לנסות קורס בלי הרשמה</a></div><p class="note">ארבע שאלות, דקה אחת. מתאים מגיל 9.</p>`}</div>
+      <div class="hero-cta">${store.path() ? nextCard(store.path()) : `<div class="row"><a class="btn hot" href="#start">לבנות לי מסלול אישי</a><a class="btn line" href="#course-${store.trial()}">לנסות קורס בלי הרשמה</a></div><p class="note">ארבע שאלות, דקה אחת. מתאים מגיל 9.</p>`}</div>
     </div>
     <div class="hero-art"><svg id="hero-svg" role="img" aria-label="מדרגות שגדלות לפי ריבית דריבית: 1,000 ₪ בחודש במשך 30 שנה"></svg>
     <small class="hero-note">כל מדרגה היא 3 שנים של 1,000 ₪ בחודש בתשואה של 7%. חישוב להמחשה.</small></div>
@@ -159,7 +166,7 @@ V.courses = () => ({
 V.course = id => {
   const c = byId(id); if (!c) return V.notfound();
   const u = store.canLearn(c.id); const nx = u ? store.nextLesson(c) : { s: 0, l: 0 };
-  const cta = !nx ? `<a class="btn hot" href="#cert-${c.id}">לתעודת הסיום</a>`
+  const cta = !u ? `<a class="btn hot" href="#signup">לפתוח חשבון חינם ולהתחיל</a>` : !nx ? `<a class="btn hot" href="#cert-${c.id}">לתעודת הסיום</a>`
     : nx.quiz ? `<a class="btn hot" href="#quiz-${c.id}-${nx.s}">לבוחן של מדרגה ${nx.s + 1}</a>`
     : `<a class="btn hot" href="#lesson-${c.id}-${nx.s}-${nx.l}">${u && store.courseProgress(c) ? 'להמשיך מאיפה שעצרתי' : 'להתחיל את הקורס'}</a>`;
   const p = u ? store.courseProgress(c) : 0;
@@ -173,7 +180,7 @@ V.course = id => {
   </section>
   <section class="band">
     <h2>המדרגות</h2>
-    ${store.isGuestTrial(c.id) ? '<p class="hint">הקורס הזה פתוח לכולם: אפשר לעבור את כולו בלי הרשמה, כולל הבחנים. ההתקדמות נשמרת בדפדפן, ועוברת לחשבון ברגע שנרשמים.</p>' : u ? '' : '<p class="hint">המדרגה הראשונה פתוחה לכולם. כדי לשמור התקדמות ולפתוח את הבאות, הירשמו בחינם. את הקורסים "הצעד הראשון" ו"כסף בגובה העיניים" אפשר לעבור במלואם גם בלי הרשמה.</p>'}
+    ${store.isGuestTrial(c.id) ? '<p class="hint">זה קורס ההתנסות שלכם: אפשר לעבור את כולו בלי הרשמה, כולל הבחנים. ההתקדמות נשמרת בדפדפן, ועוברת לחשבון ברגע שנרשמים.</p>' : u ? '' : lockedNote()}
     <ol class="flight" style="--c:${c.color}">
       ${c.steps.map((st, s) => {
         const open = store.stepUnlocked(c.id, s), passed = store.stepPassed(c.id, s), sc = store.quizScore(c.id, s);
@@ -191,7 +198,7 @@ V.course = id => {
 V.lesson = (id, s, l) => {
   const c = byId(id); s = +s; l = +l; const st = c?.steps[s]; const ls = st?.lessons[l];
   if (!ls) return V.notfound();
-  if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>המדרגה הזו עוד נעולה</h1>${store.canLearn(id) ? `<p>עברו את הבוחן של מדרגה ${s} כדי לפתוח אותה.</p><a class="btn" href="#course-${id}">חזרה לקורס</a>` : needLogin('כדי לפתוח מדרגות מתקדמות צריך חשבון. זה חינם ולוקח חצי דקה.')}</section>` };
+  if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>${store.canLearn(id) ? 'המדרגה הזו עוד נעולה' : c.title}</h1>${store.canLearn(id) ? `<p>עברו את הבוחן של מדרגה ${s} כדי לפתוח אותה.</p><a class="btn" href="#course-${id}">חזרה לקורס</a>` : lockedNote()}</section>` };
   const u = store.user(); const can = store.canLearn(id); const key = store.lessonKey(id, s, l);
   const nextHref = l + 1 < st.lessons.length ? `#lesson-${id}-${s}-${l + 1}` : `#quiz-${id}-${s}`;
   const prevHref = l > 0 ? `#lesson-${id}-${s}-${l - 1}` : `#course-${id}`;
@@ -240,7 +247,7 @@ V.lesson = (id, s, l) => {
 
 V.quiz = (id, s) => {
   const c = byId(id); s = +s; const st = c?.steps[s]; if (!st) return V.notfound();
-  if (!store.canLearn(id)) return { html: `<section class="band narrow"><h1>בוחן מדרגה ${s + 1}</h1>${needLogin('הבוחן פותח את המדרגה הבאה ושומר את הציון שלכם, ולכן צריך חשבון.')}</section>` };
+  if (!store.canLearn(id)) return { html: `<section class="band narrow"><h1>בוחן מדרגה ${s + 1}</h1>${lockedNote()}</section>` };
   if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>הבוחן עוד נעול</h1><a class="btn" href="#course-${id}">חזרה לקורס</a></section>` };
   if (!store.stepLessonsDone(c, s)) return { html: `<section class="band narrow"><h1>כמעט</h1><p>סיימו קודם את כל השיעורים של המדרגה, ואז הבוחן.</p><a class="btn" href="#course-${id}">לשיעורים</a></section>` };
   return { html: `<section class="band narrow quiz" style="--c:${c.color}"><a class="back" href="#course-${id}">${c.title}</a><div id="qz"></div></section>`,
@@ -337,12 +344,35 @@ V.about = () => ({
 });
 
 V.signup = () => authView(true);
+// אחרי השאלון: הצעה חכמה לפתוח חשבון, מותאמת לתשובות
+V.join = () => {
+  const p = store.path(); if (!p) return { html: '', mount() { location.hash = 'start'; } };
+  if (store.user()) return { html: '', mount() { location.hash = 'plan'; } };
+  const ids = order(p), list = ids.map(byId).filter(Boolean), t = byId(store.trial());
+  const lessons = list.reduce((n, c) => n + lessonCount(c), 0), weeks = Math.max(1, Math.ceil(list.reduce((n, c) => n + remaining(store, c), 0) / pace(p)));
+  const kid = p.age === 'kid', teen = p.age === 'teen';
+    const perks = [
+    [`${list.length} קורסים, ${lessons} שיעורים`, `כל המסלול שבנינו לכם נפתח, לפי הסדר: ${list.slice(0, 3).map(c => c.title.split(':')[0]).join(', ')}${list.length > 3 ? ' ועוד' : ''}.`],
+    ['ההתקדמות נשמרת', 'בטלפון, במחשב ובכל מכשיר. ממשיכים בדיוק מאיפה שעצרתם.'],
+    ...(isAdult(p) ? [['מדריך חכם אישי', 'עונה על שאלות במילים שלכם ומסדר לכם את המסלול לפי המטרה.']] : []),
+    ['תעודה, נקודות ותגים', kid ? 'על כל קורס שמסיימים מקבלים תעודה עם השם שלכם.' : 'תעודת סיום לכל קורס, ורצף ימים שעוזר להתמיד.']
+  ];
+  const aside = `<div class="join-pitch">
+    <p class="crumb">המסלול שלכם מוכן</p>
+    <h1>${kid ? 'יופי! עכשיו שומרים את המסלול.' : `${list.length} קורסים, בערך ${weeks} שבועות, ואתם שם.`}</h1>
+    <p class="lead">${kid || teen ? 'כדי לשמור את המסלול ולפתוח את כל המדרגות צריך חשבון. ' + (kid ? '<b>בקשו מאחד ההורים לפתוח אותו איתכם</b>, עם המייל שלו.' : 'זה חינם, ואפשר להירשם עם Google.') : 'חשבון חינם שומר את המסלול ופותח את כל הקורסים. לוקח חצי דקה.'}</p>
+  </div>`;
+  const tail = `<div class="join-more"><ul class="perks">${perks.map(([b, d]) => `<li><b>${b}</b><span>${d}</span></li>`).join('')}</ul>
+    <p class="note">עוד לא? אפשר להתחיל בלי חשבון ב<a href="#course-${t.id}">${t.title}</a>, וכל מה שתעשו יעבור לחשבון כשתירשמו.</p></div>`;
+  return authView(true, { after: 'plan', aside, tail, head: `<h2>${kid ? 'פתיחת חשבון (עם ההורים)' : 'פתיחת חשבון חינם'}</h2>` });
+};
 V.login = () => authView(false);
-function authView(isNew) {
-  if (store.user()) return { html: '', mount() { location.hash = 'me'; } };
-  return { html: `<section class="band auth">
+function authView(isNew, o = {}) {
+  const after = o.after || (store.path() ? 'plan' : 'me');
+  if (store.user()) return { html: '', mount() { location.hash = after; } };
+  return { html: `<section class="band auth ${o.aside ? 'split2 join' : ''}">${o.aside || ''}
     <form class="card form" id="af">
-      <h1>${isNew ? 'פותחים חשבון' : 'שמחים לראות אתכם שוב'}</h1>
+      ${o.head || `<h1>${isNew ? 'פותחים חשבון' : 'שמחים לראות אתכם שוב'}</h1>`}
       ${isNew ? '<label class="fld" for="a-n"><span>שם</span><input id="a-n" required autocomplete="name"></label>' : ''}
       <label class="fld" for="a-e"><span>מייל</span><input id="a-e" type="email" required autocomplete="email"></label>
       <label class="fld" for="a-p"><span>סיסמה</span><input id="a-p" type="password" required minlength="6" autocomplete="${isNew ? 'new-password' : 'current-password'}"></label>
@@ -352,18 +382,18 @@ function authView(isNew) {
       ${!isNew && store.mode === 'firebase' ? '<button class="linkbtn" type="button" id="a-f">שכחתי סיסמה</button>' : ''}
       <p class="alt">${isNew ? 'כבר יש לכם חשבון? <a href="#login">כניסה</a>' : 'עוד אין חשבון? <a href="#signup">הרשמה חינם</a>'}</p>
       ${store.mode === 'firebase' ? '' : '<p class="note">מצב הדגמה: החשבון נשמר בדפדפן הזה בלבד.</p>'}
-    </form></section>`,
+    </form>${o.tail || ''}</section>`,
   mount() {
     document.getElementById('af').addEventListener('submit', async e => {
       e.preventDefault(); const err = document.getElementById('a-err'); err.textContent = '';
       try {
         const em = document.getElementById('a-e').value, pw = document.getElementById('a-p').value;
         if (isNew) await store.register(document.getElementById('a-n').value, em, pw); else await store.login(em, pw);
-        location.hash = 'me'; route();
+        location.hash = after; route();
       } catch (x) { err.textContent = x.message; }
     });
     const g = document.getElementById('a-g');
-    if (g) g.addEventListener('click', async () => { const err = document.getElementById('a-err'); err.textContent = ''; try { await store.google(); location.hash = 'me'; route(); } catch (x) { err.textContent = x.message; } });
+    if (g) g.addEventListener('click', async () => { const err = document.getElementById('a-err'); err.textContent = ''; try { await store.google(); location.hash = after; route(); } catch (x) { err.textContent = x.message; } });
     const f = document.getElementById('a-f');
     if (f) f.addEventListener('click', async () => {
       const err = document.getElementById('a-err'), em = document.getElementById('a-e').value;
@@ -494,7 +524,7 @@ V.start = () => ({
         const raw = b.dataset.v; a[q.id] = typeof opts[0][0] === 'number' ? +raw : raw;
         if (q.id === 'age' && a.age === 'kid' && !['save', 'understand', 'start'].includes(a.goal)) delete a.goal;
         if (i + 1 < QUESTIONS.length) { i++; document.documentElement.dataset.dir = 'fwd'; vt(show); }
-        else { store.setPath({ age: a.age, know: a.know, goal: a.goal, time: a.time, at: Date.now() }); location.hash = 'plan'; }
+        else { store.setPath({ age: a.age, know: a.know, goal: a.goal, time: a.time, at: Date.now() }); location.hash = store.user() ? 'plan' : 'join'; }
       }));
       const back = document.getElementById('sq-b'); if (back) back.addEventListener('click', () => { i--; document.documentElement.dataset.dir = 'back'; vt(show); });
       box.querySelector('.ans')?.focus({ preventScroll: true });
@@ -519,6 +549,7 @@ V.plan = () => {
       <h1>${isKid(p) && p.age === 'kid' ? 'המסלול שלכם מוכן!' : 'המסלול שלכם'}</h1>
       <p class="lead">${ai ? esc(ai.message) : why(p)}</p>
       ${nextCard(p, true)}
+      ${u ? '' : `<p class="save-plan">המסלול שמור רק בדפדפן הזה. <a href="#join">פותחים חשבון חינם</a> ושומרים אותו, ונפתחים כל הקורסים.</p>`}
       <p class="note">${total ? `בקצב של ${per} שיעורים בשבוע, בערך ${weeks} ${weeks === 1 ? 'שבוע' : 'שבועות'} עד סוף המסלול.` : ''} ${ai?.weekly ? esc(ai.weekly) : ''}</p>
     </div>
   </section>
@@ -593,8 +624,8 @@ V.ask = () => {
     : !u ? 'כרגע המדריך מחפש במילון ובשיעורים. <a href="#signup">משתמשים רשומים</a> מקבלים את המדריך החכם, שעונה במילים שלו.'
     : 'כרגע המדריך מחפש במילון ובשיעורים.';
   return { html: `<section class="band narrow ask">
-    <h1>${kid ? 'יש לכם שאלה?' : 'שאלו את המדריך'}</h1>
-    <p class="note">${note}</p>
+    <div class="ask-h"><h1>${kid ? 'יש לכם שאלה?' : 'שאלו את המדריך'}</h1>${smart ? '<button class="linkbtn" type="button" id="clr">שיחה חדשה</button>' : ''}</div>
+    <p class="note ask-note">${note}</p>
     <div class="chat" id="chat" aria-live="polite"></div>
     <div class="chips" id="chips">${chips.map(c => `<button type="button" class="pill">${c}</button>`).join('')}</div>
     <form class="askf" id="askf">
@@ -602,17 +633,29 @@ V.ask = () => {
       <textarea id="askq" rows="1" maxlength="600" placeholder="${kid ? 'כתבו כאן שאלה או מילה' : 'כתבו שאלה…'}" aria-label="השאלה שלכם" enterkeyhint="send"></textarea>
       <button class="btn hot" type="submit" id="asks">שליחה</button>
     </form>
-    ${smart ? '<button class="linkbtn" type="button" id="clr">לנקות את השיחה</button>' : ''}
   </section>`,
   mount() {
     const chat = document.getElementById('chat'), f = document.getElementById('askf'), q = document.getElementById('askq'), send = document.getElementById('asks');
     let hist = []; try { hist = JSON.parse(sessionStorage.getItem(ASK_KEY)) || []; } catch {}
     const persist = () => { try { sessionStorage.setItem(ASK_KEY, JSON.stringify(hist.slice(-20))); } catch {} };
-    const bubble = (role, html) => { const d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end', behavior: isReduced() ? 'auto' : 'smooth' }); return d; };
+    // גלילה רק בתוך חלון הצ'אט, אף פעם לא של העמוד. בזמן שהתשובה נכתבת, נגללים רק אם המשתמש כבר למטה.
+    const near = () => chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+    const toEnd = smooth => chat.scrollTo({ top: chat.scrollHeight, behavior: smooth && !isReduced() ? 'smooth' : 'auto' });
+    const bubble = (role, html) => { const d = document.createElement('div'); d.className = 'msg ' + role; d.innerHTML = html; chat.appendChild(d); toEnd(true); return d; };
     const hello = kid ? '<p>היי! אני המדריך. כתבו לי מילה או שאלה, ואחפש לכם הסבר פשוט ושיעור שמתאים.</p>'
       : smart ? `<p>היי${u ? ' ' + esc(u.name) : ''}. אפשר לשאול אותי כל דבר על חיסכון, השקעות לטווח ארוך, פנסיה או החומר בקורסים.</p>` : '<p>היי. כתבו שאלה או מונח, ואמצא לכם הסבר ושיעורים מתאימים.</p>';
     bubble('model', hello);
     hist.forEach(m => bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : (m.html || md(m.text))));
+    toEnd(false);
+    // מקלדת בטלפון: הצ'אט ממלא בדיוק את החלק הגלוי של המסך, בלי שהעמוד יקפוץ
+    const vv = window.visualViewport, root = document.documentElement;
+    const fitVV = () => { if (!vv) return; root.style.setProperty('--vvh', vv.height + 'px'); root.style.setProperty('--vvtop', vv.offsetTop + 'px'); if (document.body.classList.contains('kb')) toEnd(false); };
+    const kbOn = () => { if (!matchMedia('(pointer: coarse)').matches) return; document.body.classList.add('kb'); fitVV(); setTimeout(fitVV, 300); };
+    const kbOff = () => { document.body.classList.remove('kb'); window.scrollTo(0, 0); };
+    q.addEventListener('focus', kbOn); q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) kbOff(); }, 120));
+    if (vv) { vv.addEventListener('resize', fitVV); vv.addEventListener('scroll', fitVV); V.ask.off = () => { vv.removeEventListener('resize', fitVV); vv.removeEventListener('scroll', fitVV); kbOff(); }; }
+    // לחיצה על שליחה לא סוגרת את המקלדת
+    send.addEventListener('pointerdown', e => { if (document.activeElement === q) e.preventDefault(); });
     document.getElementById('chips').hidden = hist.length > 0;
     const fit = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; };
     q.addEventListener('input', fit);
@@ -633,13 +676,13 @@ V.ask = () => {
       try {
         const { chat: ask } = await import('./ai.js');
         const reply = await ask(store.app(), { u, path: p, progress: progressText(), context: ctx ? `${ctx.t} (${ctx.c}). השורה התחתונה של השיעור: ${ctx.k}` : '',
-          history: hist.filter(m => m.text).slice(-12), text, onText: t => { out.classList.remove('typing'); out.innerHTML = md(t); } });
+          history: hist.filter(m => m.text).slice(-12), text, onText: t => { const stick = near(); out.classList.remove('typing'); out.innerHTML = md(t); if (stick) toEnd(false); } });
         out.classList.remove('typing'); out.innerHTML = md(reply);
         store.aiUse('chat'); hist.push({ role: 'user', text }, { role: 'model', text: reply }); persist();
       } catch (x) {
         console.error(x); out.classList.remove('typing'); out.classList.add('sys');
         out.innerHTML = `<p>${aiErr(x)}</p>` + localReply(text, false);
-      } finally { send.disabled = false; q.focus({ preventScroll: true }); }
+      } finally { send.disabled = false; if (!matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true }); }
     });
   } };
 };
@@ -649,7 +692,7 @@ const ROUTES = [
   [/^(home)?$/, V.home], [/^courses$/, V.courses], [/^course-(\w+)$/, V.course], [/^lesson-(\w+)-(\d+)-(\d+)$/, V.lesson],
   [/^quiz-(\w+)-(\d+)$/, V.quiz], [/^tools$/, V.tools], [/^tool-(\w+)$/, V.tool], [/^mentoring$/, V.mentoring],
   [/^glossary$/, V.glossary], [/^about$/, V.about], [/^signup$/, V.signup], [/^login$/, V.login], [/^me$/, V.me], [/^cert-(\w+)$/, V.cert],
-  [/^start$/, V.start], [/^plan$/, V.plan], [/^ask$/, V.ask]
+  [/^start$/, V.start], [/^plan$/, V.plan], [/^ask$/, V.ask], [/^join$/, V.join]
 ];
 let last = null, booted = false, busy = null;
 const foot = document.querySelector('.foot');
@@ -679,12 +722,15 @@ function render() {
   const h = decodeURIComponent(location.hash.slice(1));
   cleanupFigs(); if (heroArt.ro) { heroArt.ro.disconnect(); heroArt.ro = null; }
   try { if (window.speechSynthesis?.speaking) speechSynthesis.cancel(); } catch {}
+  if (V.ask.off) { V.ask.off(); V.ask.off = null; }
   let view = null;
   for (const [re, fn] of ROUTES) { const m = h.match(re); if (m) { view = fn(...m.slice(1)); break; } }
   view ||= V.notfound();
   main.innerHTML = view.html; view.mount && view.mount();
   if (last !== h) { window.scrollTo({ top: 0, behavior: 'instant' }); last = h; }
   const sec = h.split('-')[0];
+  document.body.classList.toggle('chatmode', sec === 'ask');
+  document.documentElement.style.setProperty('--toph', document.querySelector('.top').offsetHeight + 'px');
   document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (!sec && a.dataset.n === 'home') || (a.dataset.n === 'plan' && sec === 'start') || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec))));
   document.querySelectorAll('.nav a[data-n]').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec)) || (a.dataset.n === 'tools' && sec === 'tool')));
   const u = store.user();

@@ -199,13 +199,15 @@ export const store = {
   lessonKey: (c, s, l) => `${c}-${s}-${l}`,
   stepKey: (c, s) => `${c}-${s}`,
   // מי "מחזיק" את ההתקדמות בקורס: המשתמש המחובר, או אורח בקורס ההתנסות
-  _who(c) { return this.user() || (FREE.includes(c) ? guest() : null); },
-  isGuestTrial(c) { return !this.user() && FREE.includes(c); },
+  // בלי חשבון פתוח קורס התנסות אחד בלבד: לילדים ולנוער קורס הילדים, ולכל השאר קורס היסודות
+  trial() { const a = this.path()?.age; return a === 'kid' || a === 'teen' ? FREE[1] : FREE[0]; },
+  _who(c) { return this.user() || (c === this.trial() ? guest() : null); },
+  isGuestTrial(c) { return !this.user() && c === this.trial(); },
   canLearn(c) { return !!this._who(c); },
   isDone(c, s, l) { return !!this._who(c)?.done[this.lessonKey(c, s, l)]; },
   quizScore(c, s) { return this._who(c)?.quiz[this.stepKey(c, s)] ?? null; },
   stepPassed(c, s) { const q = this.quizScore(c, s); return q !== null && q >= 0.7; },
-  stepUnlocked(c, s) { return s === 0 || this.stepPassed(c, s - 1); },
+  stepUnlocked(c, s) { return this.canLearn(c) && (s === 0 || this.stepPassed(c, s - 1)); },
   stepLessonsDone(course, s) { return course.steps[s].lessons.every((_, l) => this.isDone(course.id, s, l)); },
 
   courseProgress(course) {
@@ -241,7 +243,7 @@ export const store = {
   },
   _edit(c, fn) {
     if (this.user()) return this.update(fn);
-    if (FREE.includes(c)) { fn(guest()); saveGuest(); }
+    if (c === this.trial()) { fn(guest()); saveGuest(); }
   },
   // מעביר את ההתקדמות של האורח לחשבון שנכנס עכשיו
   _mergeGuest() {
