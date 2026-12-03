@@ -1,6 +1,6 @@
-import { COURSES, LEVELS, GLOSSARY, BADGES } from './data.js';
+import { COURSES, LEVELS, GLOSSARY, BADGES, TRIAL } from './data.js';
 import { store } from './store.js';
-import { compoundTool, feesTool, monteCarloTool, timeMachine, fireTool, riskTool, cleanupFigs, growth, ils, short } from './sims.js';
+import { compoundTool, feesTool, monteCarloTool, timeMachine, fireTool, riskTool, cleanupFigs, growth, ils, short, vt, countTo } from './sims.js';
 
 {
 const main = document.getElementById('main');
@@ -26,9 +26,9 @@ function stairsIcon(color, p = 0, n = 5) {
     `<rect x="${100 - (i + 1) * 20}" y="${60 - (i + 1) * 12}" width="20" height="${(i + 1) * 12}" fill="${i < f ? color : 'currentColor'}" opacity="${i < f ? 1 : .14}"/>`).join('')}</svg>`;
 }
 function courseCard(c) {
-  const p = store.user() ? store.courseProgress(c) : 0;
+  const p = store.canLearn(c.id) ? store.courseProgress(c) : 0;
   return `<a class="ccard" href="#course-${c.id}" style="--c:${c.color}">
-    <div class="ccard-top">${stairsIcon(c.color, p)}<span class="tag">${LEVELS[c.level]}</span></div>
+    <div class="ccard-top">${stairsIcon(c.color, p)}<span class="tag ${c.id === TRIAL && !store.user() ? 'free' : ''}">${c.id === TRIAL && !store.user() ? 'לנסות בלי הרשמה' : LEVELS[c.level]}</span></div>
     <h3>${c.title}</h3><p>${c.short}</p>
     <div class="meta"><span>${c.steps.length} מדרגות</span><span>${lessonCount(c)} שיעורים</span><span>${minutes(c)} דק׳</span></div>
     ${p ? `<div class="bar"><span style="width:${Math.round(p * 100)}%"></span></div><small class="pct">${Math.round(p * 100)}% הושלמו</small>` : ''}
@@ -83,7 +83,7 @@ V.home = () => ({
     <div class="hero-txt">
       <h1>להשקיע צעד אחר צעד, ולראות את הכסף מטפס.</h1>
       <p class="lead">קורסים קצרים בשלבים: כל מדרגה היא שיעור קצר ובוחן, והבאה נפתחת רק כשהבנתם. בלי ז׳רגון, בלי טיפים חמים, עם סימולציות שמראות איך זה מרגיש באמת.</p>
-      <div class="row"><a class="btn hot" href="${store.user() ? '#me' : '#signup'}">${store.user() ? 'להמשיך ללמוד' : 'מתחילים בחינם'}</a><a class="btn line" href="#tool-timemachine">לנסות את מכונת הזמן</a></div>
+      <div class="row"><a class="btn hot" href="${store.user() ? '#me' : '#course-' + TRIAL}">${store.user() ? 'להמשיך ללמוד' : 'לנסות קורס בלי הרשמה'}</a><a class="btn line" href="#tool-timemachine">לנסות את מכונת הזמן</a></div>
     </div>
     <div class="hero-art"><svg id="hero-svg" role="img" aria-label="מדרגות שגדלות לפי ריבית דריבית: 1,000 ₪ בחודש במשך 30 שנה"></svg>
     <small class="hero-note">כל מדרגה היא 3 שנים של 1,000 ₪ בחודש בתשואה של 7%. חישוב להמחשה.</small></div>
@@ -130,10 +130,10 @@ V.courses = () => ({
   </section>`,
   mount() {
     let lv = 'all-x', q = '';
-    const apply = () => {
+    const apply = () => vt(() => {
       const list = COURSES.filter(c => (lv === 'all-x' || c.level === lv) && (c.title + c.short).includes(q));
       document.getElementById('clist').innerHTML = list.length ? list.map(courseCard).join('') : '<p class="empty">לא נמצא קורס. נסו מילה אחרת.</p>';
-    };
+    });
     document.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('[data-lv]').forEach(x => x.classList.toggle('on', x === b)); lv = b.dataset.lv; apply();
     }));
@@ -143,7 +143,7 @@ V.courses = () => ({
 
 V.course = id => {
   const c = byId(id); if (!c) return V.notfound();
-  const u = store.user(); const nx = u ? store.nextLesson(c) : { s: 0, l: 0 };
+  const u = store.canLearn(c.id); const nx = u ? store.nextLesson(c) : { s: 0, l: 0 };
   const cta = !nx ? `<a class="btn hot" href="#cert-${c.id}">לתעודת הסיום</a>`
     : nx.quiz ? `<a class="btn hot" href="#quiz-${c.id}-${nx.s}">לבוחן של מדרגה ${nx.s + 1}</a>`
     : `<a class="btn hot" href="#lesson-${c.id}-${nx.s}-${nx.l}">${u && store.courseProgress(c) ? 'להמשיך מאיפה שעצרתי' : 'להתחיל את הקורס'}</a>`;
@@ -158,7 +158,7 @@ V.course = id => {
   </section>
   <section class="band">
     <h2>המדרגות</h2>
-    ${u ? '' : '<p class="hint">המדרגה הראשונה פתוחה לכולם. כדי לשמור התקדמות ולפתוח את הבאות, הירשמו בחינם.</p>'}
+    ${store.isGuestTrial(c.id) ? '<p class="hint">זה קורס ההתנסות: אפשר לעבור את כולו בלי הרשמה, כולל הבחנים. ההתקדמות נשמרת בדפדפן, ועוברת לחשבון ברגע שנרשמים.</p>' : u ? '' : '<p class="hint">המדרגה הראשונה פתוחה לכולם. כדי לשמור התקדמות ולפתוח את הבאות, הירשמו בחינם. את הקורס "הצעד הראשון" אפשר לעבור כולו גם בלי הרשמה.</p>'}
     <ol class="flight" style="--c:${c.color}">
       ${c.steps.map((st, s) => {
         const open = store.stepUnlocked(c.id, s), passed = store.stepPassed(c.id, s), sc = store.quizScore(c.id, s);
@@ -176,8 +176,8 @@ V.course = id => {
 V.lesson = (id, s, l) => {
   const c = byId(id); s = +s; l = +l; const st = c?.steps[s]; const ls = st?.lessons[l];
   if (!ls) return V.notfound();
-  if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>המדרגה הזו עוד נעולה</h1>${store.user() ? `<p>עברו את הבוחן של מדרגה ${s} כדי לפתוח אותה.</p><a class="btn" href="#course-${id}">חזרה לקורס</a>` : needLogin('כדי לפתוח מדרגות מתקדמות צריך חשבון. זה חינם ולוקח חצי דקה.')}</section>` };
-  const u = store.user(); const key = store.lessonKey(id, s, l);
+  if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>המדרגה הזו עוד נעולה</h1>${store.canLearn(id) ? `<p>עברו את הבוחן של מדרגה ${s} כדי לפתוח אותה.</p><a class="btn" href="#course-${id}">חזרה לקורס</a>` : needLogin('כדי לפתוח מדרגות מתקדמות צריך חשבון. זה חינם ולוקח חצי דקה.')}</section>` };
+  const u = store.user(); const can = store.canLearn(id); const key = store.lessonKey(id, s, l);
   const nextHref = l + 1 < st.lessons.length ? `#lesson-${id}-${s}-${l + 1}` : `#quiz-${id}-${s}`;
   const prevHref = l > 0 ? `#lesson-${id}-${s}-${l - 1}` : `#course-${id}`;
   return { html: `
@@ -197,9 +197,9 @@ V.lesson = (id, s, l) => {
       ${u ? `<label class="notes" for="note"><span>ההערות שלי לשיעור</span><textarea id="note" rows="3" placeholder="מה לקחתי מהשיעור הזה?">${esc(u.notes[key] || '')}</textarea><small id="note-s"></small></label>` : ''}
       <div class="row end">
         <a class="btn ghost" href="${prevHref}">הקודם</a>
-        ${u ? `<button class="btn hot" id="done" type="button">${store.isDone(id, s, l) ? 'להמשיך' : 'סיימתי, הלאה'}</button>` : ''}
+        ${can ? `<button class="btn hot" id="done" type="button">${store.isDone(id, s, l) ? 'להמשיך' : 'סיימתי, הלאה'}</button>` : ''}
       </div>
-      ${u ? '' : needLogin('רוצים לשמור התקדמות, לצבור נקודות ולפתוח את המדרגה הבאה? פתחו חשבון חינם.')}
+      ${u ? '' : can ? '<p class="hint guest">אתם בקורס ההתנסות. ההתקדמות נשמרת בדפדפן הזה. <a href="#signup">פתחו חשבון חינם</a> כדי לשמור אותה, לכתוב הערות ולקבל תעודה.</p>' : needLogin('רוצים לשמור התקדמות, לצבור נקודות ולפתוח את המדרגה הבאה? פתחו חשבון חינם. את הקורס "הצעד הראשון" אפשר לעבור כולו גם בלי הרשמה.')}
     </article>
   </section>`,
   mount() {
@@ -212,7 +212,7 @@ V.lesson = (id, s, l) => {
 
 V.quiz = (id, s) => {
   const c = byId(id); s = +s; const st = c?.steps[s]; if (!st) return V.notfound();
-  if (!store.user()) return { html: `<section class="band narrow"><h1>בוחן מדרגה ${s + 1}</h1>${needLogin('הבוחן פותח את המדרגה הבאה ושומר את הציון שלכם, ולכן צריך חשבון.')}</section>` };
+  if (!store.canLearn(id)) return { html: `<section class="band narrow"><h1>בוחן מדרגה ${s + 1}</h1>${needLogin('הבוחן פותח את המדרגה הבאה ושומר את הציון שלכם, ולכן צריך חשבון.')}</section>` };
   if (!store.stepUnlocked(id, s)) return { html: `<section class="band narrow"><h1>הבוחן עוד נעול</h1><a class="btn" href="#course-${id}">חזרה לקורס</a></section>` };
   if (!store.stepLessonsDone(c, s)) return { html: `<section class="band narrow"><h1>כמעט</h1><p>סיימו קודם את כל השיעורים של המדרגה, ואז הבוחן.</p><a class="btn" href="#course-${id}">לשיעורים</a></section>` };
   return { html: `<section class="band narrow quiz" style="--c:${c.color}"><a class="back" href="#course-${id}">${c.title}</a><div id="qz"></div></section>`,
@@ -226,8 +226,8 @@ V.quiz = (id, s) => {
         <div class="answers">${it.o.map((o, k) => `<button type="button" class="ans ${picked === null ? '' : k === it.c ? 'good' : k === picked ? 'bad' : ''}" data-k="${k}" ${picked === null ? '' : 'disabled'}>${o}</button>`).join('')}</div>
         ${picked === null ? '' : `<div class="explain ${picked === it.c ? 'good' : 'bad'}"><b>${picked === it.c ? 'נכון.' : 'לא בדיוק.'}</b> ${it.e}</div>
         <div class="row end"><button class="btn hot" id="qn" type="button">${i + 1 < st.quiz.length ? 'לשאלה הבאה' : 'לתוצאה'}</button></div>`}`;
-      box.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { picked = +b.dataset.k; if (picked === it.c) right++; q(); }));
-      const n = document.getElementById('qn'); if (n) { n.focus(); n.addEventListener('click', () => { i++; picked = null; i < st.quiz.length ? q() : end(); }); }
+      box.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => { picked = +b.dataset.k; if (picked === it.c) right++; vt(q); }));
+      const n = document.getElementById('qn'); if (n) { n.focus({ preventScroll: true }); n.addEventListener('click', () => { i++; picked = null; vt(i < st.quiz.length ? q : end); }); }
     };
     const end = () => {
       const sc = right / st.quiz.length; store.saveQuiz(id, s, sc); toastBadge();
@@ -239,7 +239,7 @@ V.quiz = (id, s) => {
         <p>${pass ? (last ? 'התעודה מחכה לכם באזור האישי.' : 'הרווחתם 30 נקודות. ממשיכים לטפס.') : 'צריך 70% כדי לעבור. עברו שוב על ההסברים ונסו שוב.'}</p>
         <div class="row">${pass ? (last ? `<a class="btn hot" href="#cert-${id}">לתעודה</a>` : `<a class="btn hot" href="#lesson-${id}-${s + 1}-0">למדרגה הבאה</a>`) : `<button class="btn hot" id="again" type="button">לנסות שוב</button>`}
         <a class="btn ghost" href="#course-${id}">לעמוד הקורס</a></div></div>`;
-      const a = document.getElementById('again'); if (a) a.addEventListener('click', () => { i = 0; right = 0; picked = null; q(); });
+      const a = document.getElementById('again'); if (a) a.addEventListener('click', () => { i = 0; right = 0; picked = null; vt(q); });
     };
     q();
   } };
@@ -365,12 +365,12 @@ V.me = () => {
       <p class="lead">${rk.nextName ? `עוד ${rk.to - u.xp} נקודות לדרגת "${rk.nextName}".` : 'הגעתם לפסגה. כל הכבוד.'}</p>
       ${cont && nx ? `<a class="cont" href="${contHref}" style="--c:${cont.color}"><small>להמשיך מאיפה שעצרתם</small><b>${contTitle}</b><span>${cont.title}</span></a>` : `<a class="cont" href="#courses"><small>מה עכשיו?</small><b>${started.length ? 'סיימתם הכול. אולי סימולציה?' : 'בחרו קורס ראשון'}</b></a>`}
     </div>
-    <div class="ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${R}" class="rbg"/><circle cx="70" cy="70" r="${R}" class="rfg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pr)}"/></svg>
-      <div><b>${u.xp}</b><small>נקודות</small><span>${rk.name}</span></div></div>
+    <div class="ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${R}" class="rbg"/><circle cx="70" cy="70" r="${R}" class="rfg" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - pr)}"/></svg>
+      <div><b data-count="${u.xp}">0</b><small>נקודות</small><span>${rk.name}</span></div></div>
     <div class="stats">
-      <div><b>${stk}</b><small>ימים ברצף</small></div>
-      <div><b>${Object.keys(u.done).length}</b><small>שיעורים</small></div>
-      <div><b>${COURSES.filter(c => store.courseDone(c)).length}</b><small>קורסים הושלמו</small></div>
+      <div><b data-count="${stk}">0</b><small>ימים ברצף</small></div>
+      <div><b data-count="${Object.keys(u.done).length}">0</b><small>שיעורים</small></div>
+      <div><b data-count="${COURSES.filter(c => store.courseDone(c)).length}">0</b><small>קורסים הושלמו</small></div>
     </div>
   </section>
   <section class="band me-grid">
@@ -397,6 +397,8 @@ V.me = () => {
     </form>
   </section>`,
   mount() {
+    requestAnimationFrame(() => requestAnimationFrame(() => { const r = document.querySelector('.rfg'); if (r) r.setAttribute('stroke-dashoffset', r.dataset.to); }));
+    document.querySelectorAll('[data-count]').forEach(b => countTo(b, +b.dataset.count, v => String(Math.round(v)), 900));
     document.getElementById('pf').addEventListener('submit', e => {
       e.preventDefault();
       store.update(u => { u.name = document.getElementById('p-n').value.trim() || u.name; u.profile.goal = document.getElementById('p-g').value; u.profile.monthly = +document.getElementById('p-m').value || 0; });
@@ -404,14 +406,15 @@ V.me = () => {
       toast('<b>הפרופיל נשמר</b>');
     });
     document.getElementById('lo').addEventListener('click', () => { store.logout().then(() => { location.hash = ''; route(); }); });
-    document.getElementById('rs').addEventListener('click', () => { document.getElementById('rs-c').hidden = false; });
-    document.getElementById('rs-n').addEventListener('click', () => { document.getElementById('rs-c').hidden = true; });
+    document.getElementById('rs').addEventListener('click', () => { vt(() => { document.getElementById('rs-c').hidden = false; }); });
+    document.getElementById('rs-n').addEventListener('click', () => { vt(() => { document.getElementById('rs-c').hidden = true; }); });
     document.getElementById('rs-y').addEventListener('click', () => { store.resetProgress(); route(); });
   } };
 };
 
 V.cert = id => {
   const c = byId(id); const u = store.user(); if (!c) return V.notfound();
+  if (!u && store.isGuestTrial(id) && store.courseDone(c)) return { html: `<section class="band narrow"><h1>סיימתם את קורס ההתנסות</h1><p>כדי לקבל תעודה עם השם שלכם ולשמור את ההתקדמות, פתחו חשבון חינם. כל מה שעשיתם עד עכשיו יעבור אליו.</p><div class="row"><a class="btn hot" href="#signup">פתיחת חשבון</a><a class="btn ghost" href="#login">כבר יש לי חשבון</a></div></section>` };
   if (!u || !store.courseDone(c)) return { html: `<section class="band narrow"><h1>התעודה מחכה בסוף הקורס</h1><p>עברו את כל הבחנים של "${c.title}" כדי לקבל אותה.</p><a class="btn" href="#course-${id}">לקורס</a></section>` };
   const t = new Date(u.badges['done-' + id] || Date.now());
   return { html: `<section class="band"><div class="cert" style="--c:${c.color}">
@@ -430,15 +433,23 @@ const ROUTES = [
   [/^quiz-(\w+)-(\d+)$/, V.quiz], [/^tools$/, V.tools], [/^tool-(\w+)$/, V.tool], [/^mentoring$/, V.mentoring],
   [/^glossary$/, V.glossary], [/^about$/, V.about], [/^signup$/, V.signup], [/^login$/, V.login], [/^me$/, V.me], [/^cert-(\w+)$/, V.cert]
 ];
-let last = null;
+let last = null, booted = false;
+// כל מעבר בין עמודים מונפש: View Transitions כשיש, ובלעדיו דהייה ידנית
 function route() {
+  if (!booted) { booted = true; render(); main.classList.add('enter'); return; }
+  if (document.startViewTransition && !reduced) { vt(render); return; }
+  if (reduced) { render(); return; }
+  main.classList.remove('enter'); main.classList.add('leave');
+  setTimeout(() => { render(); main.classList.remove('leave'); void main.offsetWidth; main.classList.add('enter'); }, 180);
+}
+function render() {
   const h = decodeURIComponent(location.hash.slice(1));
   cleanupFigs(); if (heroArt.ro) { heroArt.ro.disconnect(); heroArt.ro = null; }
   let view = null;
   for (const [re, fn] of ROUTES) { const m = h.match(re); if (m) { view = fn(...m.slice(1)); break; } }
   view ||= V.notfound();
   main.innerHTML = view.html; view.mount && view.mount();
-  if (last !== h) { window.scrollTo(0, 0); last = h; }
+  if (last !== h) { window.scrollTo({ top: 0, behavior: 'instant' }); last = h; }
   const sec = h.split('-')[0];
   document.querySelectorAll('.nav a[data-n]').forEach(a => a.classList.toggle('on', a.dataset.n === sec || (a.dataset.n === 'courses' && ['course', 'lesson', 'quiz', 'cert'].includes(sec)) || (a.dataset.n === 'tools' && sec === 'tool')));
   const u = store.user();

@@ -3,9 +3,18 @@
 //  firebase – כשקיים firebaseConfig בקובץ js/firebase-config.js: התחברות ב-Firebase Auth
 //             (מייל+סיסמה וגוגל) והתקדמות במסמך users/{uid} ב-Firestore.
 //  local    – בלי קונפיגורציה: הכול נשמר ב-localStorage של הדפדפן (מצב הדגמה).
-import { COURSES, BADGES, RANKS } from './data.js';
+import { COURSES, BADGES, RANKS, TRIAL } from './data.js';
 
 const KEY = 'madregot.v1';
+const GKEY = 'madregot.guest';
+let guestMem = null;
+function guest() {
+  if (guestMem) return guestMem;
+  try { guestMem = JSON.parse(localStorage.getItem(GKEY)) || null; } catch { guestMem = null; }
+  guestMem ||= { done: {}, quiz: {}, notes: {}, days: [], badges: {}, xp: 0 };
+  return guestMem;
+}
+function saveGuest() { try { localStorage.setItem(GKEY, JSON.stringify(guestMem)); } catch {} }
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 let mem = null, fb = null, saveTimer = null;
 
@@ -101,27 +110,27 @@ export const store = {
         const c = await fb.createUserWithEmailAndPassword(fb.auth, email.trim(), pass);
         await fb.updateProfile(c.user, { displayName: name.trim() });
         load().users[c.user.uid] = blank(name.trim(), c.user.email); mem.session = c.user.uid; save();
-        return this.user();
+        this._mergeGuest(); return this.user();
       } catch (e) { throw fbErr(e); }
     }
     const d = load(); email = email.trim().toLowerCase();
     if (d.users[email]) throw new Error('כבר קיים חשבון עם המייל הזה. נסו להתחבר.');
     d.users[email] = { ...blank(name.trim(), email), pass: await hash(pass) };
-    d.session = email; save(); return d.users[email];
+    d.session = email; save(); this._mergeGuest(); return d.users[email];
   },
   async login(email, pass) {
     if (fb) {
-      try { const c = await fb.signInWithEmailAndPassword(fb.auth, email.trim(), pass); await adopt(c.user); return this.user(); }
+      try { const c = await fb.signInWithEmailAndPassword(fb.auth, email.trim(), pass); await adopt(c.user); this._mergeGuest(); return this.user(); }
       catch (e) { throw fbErr(e); }
     }
     const d = load(); email = email.trim().toLowerCase();
     const u = d.users[email];
     if (!u || u.pass !== await hash(pass)) throw new Error('המייל או הסיסמה לא נכונים.');
-    d.session = email; save(); return u;
+    d.session = email; save(); this._mergeGuest(); return u;
   },
   async google() {
     if (!fb) throw new Error('התחברות עם גוגל זמינה רק כשהאתר מחובר ל-Firebase.');
-    try { const c = await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); await adopt(c.user); return this.user(); }
+    try { const c = await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); await adopt(c.user); this._mergeGuest(); return this.user(); }
     catch (e) { throw fbErr(e); }
   },
   async resetPassword(email) {
@@ -141,10 +150,14 @@ export const store = {
   // ---- התקדמות ----
   lessonKey: (c, s, l) => `${c}-${s}-${l}`,
   stepKey: (c, s) => `${c}-${s}`,
-  isDone(c, s, l) { return !!this.user()?.done[this.lessonKey(c, s, l)]; },
-  quizScore(c, s) { return this.user()?.quiz[this.stepKey(c, s)] ?? null; },
+  // מי "מחזיק" את ההתקדמות בקורס: המשתמש המחובר, או אורח בקורס ההתנסות
+  _who(c) { return this.user() || (c === TRIAL ? guest() : null); },
+  isGuestTrial(c) { return !this.user() && c === TRIAL; },
+  canLearn(c) { return !!this._who(c); },
+  isDone(c, s, l) { return !!this._who(c)?.done[this.lessonKey(c, s, l)]; },
+  quizScore(c, s) { return this._who(c)?.quiz[this.stepKey(c, s)] ?? null; },
   stepPassed(c, s) { const q = this.quizScore(c, s); return q !== null && q >= 0.7; },
-  stepUnlocked(c, s) { return s === 0 || (!!this.user() && this.stepPassed(c, s - 1)); },
+  stepUnlocked(c, s) { return s === 0 || this.stepPassed(c, s - 1); },
   stepLessonsDone(course, s) { return course.steps[s].lessons.every((_, l) => this.isDone(course.id, s, l)); },
 
   courseProgress(course) {
@@ -178,15 +191,33 @@ export const store = {
     if (fin) this._badge(u, 'course');
     if (fin === COURSES.length) this._badge(u, 'all');
   },
+  _edit(c, fn) {
+    if (this.user()) return this.update(fn);
+    if (c === TRIAL) { fn(guest()); saveGuest(); }
+  },
+  // מעביר את ההתקדמות של האורח לחשבון שנכנס עכשיו
+  _mergeGuest() {
+    const g = guest(), u = this.user();
+    if (!u || (!Object.keys(g.done).length && !Object.keys(g.quiz).length)) return;
+    for (const [k, t] of Object.entries(g.done)) if (!u.done[k]) { u.done[k] = t; u.xp += 10; }
+    for (const [k, v] of Object.entries(g.quiz)) { const p = u.quiz[k] ?? 0; if (v >= 0.7 && p < 0.7) u.xp += 30; u.quiz[k] = Math.max(p, v); }
+    for (const [k, v] of Object.entries(g.notes)) if (v && !u.notes[k]) u.notes[k] = v;
+    for (const d of g.days) if (!u.days.includes(d)) u.days.push(d);
+    const course = COURSES.find(x => x.id === TRIAL);
+    if (course && this.courseDone(course) && !u.badges['done-' + TRIAL]) { u.badges['done-' + TRIAL] = Date.now(); u.xp += 100; }
+    this._checkBadges(u); this._newBadge = null;
+    guestMem = { done: {}, quiz: {}, notes: {}, days: [], badges: {}, xp: 0 }; saveGuest();
+    save();
+  },
   completeLesson(c, s, l) {
-    this.update(u => {
+    this._edit(c, u => {
       const k = this.lessonKey(c, s, l);
       if (!u.done[k]) { u.done[k] = Date.now(); u.xp += 10; }
       this._touch(u); this._checkBadges(u);
     });
   },
   saveQuiz(c, s, score) {
-    this.update(u => {
+    this._edit(c, u => {
       const k = this.stepKey(c, s); const prev = u.quiz[k] ?? 0;
       if (score >= 0.7 && prev < 0.7) u.xp += 30;
       u.quiz[k] = Math.max(prev, score);

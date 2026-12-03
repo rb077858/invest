@@ -2,6 +2,22 @@
 // הגרפים מצוירים ב-SVG לפי הגודל האמיתי של התיבה ומתעדכנים כשהיא משנה גודל.
 
 export const nf = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 0 });
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// מעבר רך בין שני מצבים של אותו מסך (View Transitions, ובלעדיו פשוט מחליפים)
+export function vt(fn) {
+  if (!document.startViewTransition || calm()) { fn(); return; }
+  const t = document.startViewTransition(fn); // מעבר שנקטע ע"י מעבר חדש זה תקין, לא שגיאה
+  for (const k of ['ready', 'finished', 'updateCallbackDone']) t[k]?.catch(() => {});
+}
+// מספר שסופר אל הערך החדש במקום לקפוץ אליו
+export function countTo(el, to, fmt = ils, dur = 550) {
+  if (!el) return;
+  const from = el._v ?? 0; el._v = to; cancelAnimationFrame(el._raf);
+  if (calm() || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const tick = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1) el._raf = requestAnimationFrame(tick); };
+  el._raf = requestAnimationFrame(tick);
+}
 export const ils = v => '₪' + nf.format(Math.round(v));
 export const short = v => {
   const a = Math.abs(v);
@@ -101,7 +117,7 @@ export function compoundTool(el, onRun) {
     const infl = el.querySelector('#cc-i').checked ? 2.5 : 0;
     rows = growth({ p0: num(el, 'cc-p0'), pm: num(el, 'cc-pm'), years: y, r, fee: f, infl });
     const L = rows[rows.length - 1];
-    el.querySelector('#cc-tot').textContent = ils(L.bal);
+    countTo(el.querySelector('#cc-tot'), L.bal);
     el.querySelector('#cc-sub').textContent = `מתוכם הפקדות ${ils(L.dep)}, צמיחה ${ils(L.bal - L.dep)}${infl ? ' (בערכים של היום)' : ''}`;
     draw(); onRun && onRun();
   };
@@ -144,7 +160,7 @@ export function feesTool(el) {
     ['fe-y', 'fe-r', 'fe-a', 'fe-b'].forEach(id => el.querySelector('#' + id + '-v').textContent = num(el, id) + (id === 'fe-y' ? '' : '%'));
     A = growth({ ...base, fee: num(el, 'fe-a') }); B = growth({ ...base, fee: num(el, 'fe-b') });
     const a = A[A.length - 1].bal, b = B[B.length - 1].bal;
-    el.querySelector('#fe-gap').textContent = ils(a - b);
+    countTo(el.querySelector('#fe-gap'), a - b);
     el.querySelector('#fe-sub').textContent = `זה המחיר של דמי הניהול הגבוהים: ${ils(b)} במקום ${ils(a)}, פער של ${Math.round((1 - b / a) * 100)}%`;
     draw();
   };
@@ -201,7 +217,7 @@ export function monteCarloTool(el, stockPct = 80) {
     const q = (arr, p) => { const s = Array.from(arr).sort((a, b) => a - b); return s[Math.floor(p * (s.length - 1))]; };
     P = { p10: [], p25: [], p50: [], p75: [], p90: [], dep: [] };
     paths.forEach((a, t) => { for (const p of [10, 25, 50, 75, 90]) P['p' + p].push(q(a, p / 100)); P.dep.push(p0 + pm * 12 * t); });
-    el.querySelector('#mc-p').textContent = Math.round(hit / N * 100) + '%';
+    countTo(el.querySelector('#mc-p'), Math.round(hit / N * 100), v => Math.round(v) + '%', 400);
     el.querySelector('#mc-sub').textContent = `סיכוי להגיע ליעד של ${ils(goal)} בתוך ${y} שנים. בתרחיש החציוני: ${ils(P.p50[y])}. ב-10% הגרועים: פחות מ-${ils(P.p10[y])}.`;
     draw();
   };
@@ -273,14 +289,23 @@ export function timeMachine(el) {
       : `בשנה שעברה (${HIST[i - 1][0]}): ${HIST[i - 1][2]} המדד ${HIST[i - 1][1] >= 0 ? 'עלה' : 'ירד'} ב-${Math.abs(HIST[i - 1][1])}%.`;
     el.querySelector('#tm-in').classList.toggle('on', inMkt); el.querySelector('#tm-out').classList.toggle('on', !inMkt);
     el.querySelector('#tm-in').setAttribute('aria-pressed', inMkt); el.querySelector('#tm-out').setAttribute('aria-pressed', !inMkt);
-    el.querySelector('#tm-me').textContent = ils(me); el.querySelector('#tm-lazy').textContent = ils(lazy);
+    countTo(el.querySelector('#tm-me'), me); countTo(el.querySelector('#tm-lazy'), lazy);
     draw();
   }
   function step() {
     if (i >= HIST.length) { reset(); return; }
     const r = HIST[i][1] / 100, mr = Math.pow(1 + r, 1 / 12) - 1, cr = Math.pow(1.025, 1 / 12) - 1;
     for (let k = 0; k < 12; k++) { lazy = lazy * (1 + mr) + 1000; me = me * (1 + (inMkt ? mr : cr)) + 1000; dep += 1000; }
-    hist.push({ me, lazy, dep, out: !inMkt }); i++;
+    // הקו נמשך בהדרגה אל השנה החדשה
+    const prev = hist[hist.length - 1], pt = { ...prev, out: !inMkt }; hist.push(pt); i++;
+    const target = { me, lazy, dep }, t0 = performance.now(), btn = el.querySelector('#tm-next');
+    if (!calm()) {
+      btn.disabled = true;
+      const tick = t => { const k = Math.min(1, (t - t0) / 450), e = 1 - (1 - k) ** 2;
+        for (const key in target) pt[key] = prev[key] + (target[key] - prev[key]) * e;
+        draw(); if (k < 1) requestAnimationFrame(tick); else btn.disabled = false; };
+      requestAnimationFrame(tick);
+    } else Object.assign(pt, target);
     if (i >= HIST.length) {
       const diff = me - lazy, outs = hist.filter(h => h.out).length;
       const end = el.querySelector('#tm-end'); end.hidden = false;
@@ -357,7 +382,7 @@ export function riskTool(el, onDone) {
         : `<p>ענו על כל ${RISK_Q.length} השאלות כדי לראות את הפרופיל. נשארו ${a.filter(x => x === null).length}.</p>`}
       </div></div>`;
     el.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
-      a[+b.dataset.q] = +b.dataset.o; render();
+      a[+b.dataset.q] = +b.dataset.o; vt(render);
       if (a.every(x => x !== null)) onDone && onDone(pctNow());
     }));
     const go = el.querySelector('[data-mix]'); if (go) go.addEventListener('click', () => { try { sessionStorage.setItem('mix', go.dataset.mix); } catch {} });
