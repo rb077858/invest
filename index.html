@@ -8,7 +8,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=__V__">
+<script>
+/* טעינת גרסה עדכנית: מוסיפים לכתובת של כל קובץ קוד חותמת זמן שמתחלפת כל 10 דקות.
+   כך אף מטמון (Cloudflare, GitHub Pages, הדפדפן) לא מגיש קוד ישן יותר מעמוד ה-HTML עצמו. */
+{
+  const v = Math.floor(Date.now() / 6e5), map = { imports: {} };
+  for (const f of ['app', 'data', 'store', 'sims', 'firebase-config']) {
+    map.imports[new URL('js/' + f + '.js', location.href).href] = new URL('js/' + f + '.js?v=' + v, location.href).href;
+  }
+  document.write('<script type="importmap">' + JSON.stringify(map) + '<\/script>');
+  document.write('<link rel="stylesheet" href="css/style.css?v=' + v + '">');
+}
+</script>
+<noscript><link rel="stylesheet" href="css/style.css"></noscript>
 </head>
 <body>
 <a class="skip" href="#main">דילוג לתוכן</a>
@@ -45,6 +57,6 @@
   </div>
   <p class="disc">התוכן באתר לימודי וכללי בלבד ואינו מהווה ייעוץ השקעות, שיווק השקעות או ייעוץ מס המותאם אישית. השקעה בשוק ההון כרוכה בסיכון, ותשואות עבר אינן מעידות על העתיד. © 2026 מדרגות</p>
 </footer>
-<script type="module" src="js/app.js?v=__V__"></script>
+<script type="module">import './js/app.js';</script>
 </body>
 </html>

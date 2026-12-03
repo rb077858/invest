@@ -3,7 +3,7 @@
 //  firebase – כשקיים firebaseConfig בקובץ js/firebase-config.js: התחברות ב-Firebase Auth
 //             (מייל+סיסמה וגוגל) והתקדמות במסמך users/{uid} ב-Firestore.
 //  local    – בלי קונפיגורציה: הכול נשמר ב-localStorage של הדפדפן (מצב הדגמה).
-import { COURSES, BADGES, RANKS, TRIAL } from './data.js?v=__V__';
+import { COURSES, BADGES, RANKS, TRIAL } from './data.js';
 
 const KEY = 'madregot.v1';
 const GKEY = 'madregot.guest';
@@ -82,7 +82,7 @@ export const store = {
   // נקרא פעם אחת בעליית האתר. onChange נקרא כשמצב ההתחברות משתנה.
   async init(onChange) {
     let cfg = null;
-    try { cfg = (await import('./firebase-config.js?v=__V__')).firebaseConfig; } catch { cfg = null; }
+    try { cfg = (await import('./firebase-config.js')).firebaseConfig; } catch { cfg = null; }
     if (!cfg?.apiKey) return;
     try {
       const [app, auth, fs] = await Promise.all([

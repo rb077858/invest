@@ -14,7 +14,9 @@ python3 -m http.server 8000
 ```
 
 ## פריסה ומטמון
-`firebase deploy` מריץ קודם את `scripts/build.sh`, שמעתיק את האתר ל-`dist/` ומחליף `__V__` בכתובות הקבצים במספר גרסה חדש. כך כל גולש מקבל מיד את הגרסה האחרונה, ולא עותק ישן מהמטמון של הדפדפן.
+האתר מתארח ב-GitHub Pages (reembir.com/invest, מאחורי Cloudflare) וגם ב-Firebase Hosting.
+כדי שאף מטמון לא יגיש קוד ישן, `index.html` מוסיף לכתובות של קובצי ה-JS וה-CSS חותמת זמן שמתחלפת כל 10 דקות (import map).
+שינוי שנדחף ל-main מופיע באתר תוך כ-10 דקות, בלי צעד בנייה.
 
 ## מבנה
 | קובץ | תפקיד |
@@ -40,7 +42,7 @@ python3 -m http.server 8000
    npm i -g firebase-tools
    firebase login
    firebase use --add        # בוחרים את הפרויקט
-   firebase deploy           # בונה את dist (scripts/build.sh) ומעלה את חוקי Firestore והאתר
+   firebase deploy           # מעלה את חוקי Firestore ואת האתר (דרך dist)
    ```
    אפשר גם להדביק ידנית את `firestore.rules` ב-Console תחת Firestore → Rules.
 6. אם האתר יושב על דומיין משלכם: **Authentication → Settings → Authorized domains** ← להוסיף אותו.

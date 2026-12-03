@@ -1,6 +1,6 @@
-import { COURSES, LEVELS, GLOSSARY, BADGES, TRIAL } from './data.js?v=__V__';
-import { store } from './store.js?v=__V__';
-import { compoundTool, feesTool, monteCarloTool, timeMachine, fireTool, riskTool, cleanupFigs, growth, ils, short, vt, countTo } from './sims.js?v=__V__';
+import { COURSES, LEVELS, GLOSSARY, BADGES, TRIAL } from './data.js';
+import { store } from './store.js';
+import { compoundTool, feesTool, monteCarloTool, timeMachine, fireTool, riskTool, cleanupFigs, growth, ils, short, vt, countTo } from './sims.js';
 
 {
 const main = document.getElementById('main');
