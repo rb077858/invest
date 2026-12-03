@@ -19,7 +19,9 @@ service cloud.firestore {
         && request.resource.data.email.size() <= 200
         && request.resource.data.goal is string && request.resource.data.goal.size() <= 2000
         && (request.resource.data.uid == null || request.resource.data.uid == request.auth.uid);
-      allow read, update, delete: if false;
+      // משתמש מחובר יכול לראות ולמחוק רק את ההרשמות שלו (למחיקת חשבון)
+      allow read, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow update: if false;
     }
   }
 }

@@ -420,8 +420,14 @@ V.me = () => {
       <p class="mrow"><span>פרופיל סיכון</span><span>${u.profile.risk ? `${u.profile.risk}% מניות` : '<a href="#tool-risk">למלא שאלון</a>'}</span></p>
       ${u.profile.monthly ? `<p class="mrow"><span>${ils(u.profile.monthly)} בחודש ל-20 שנה ב-6%</span><b>${ils(growth({ p0: 0, pm: +u.profile.monthly, years: 20, r: 6 })[20].bal)}</b></p>` : ''}
       <div class="row"><button class="btn" type="submit">שמירה</button><span id="pf-s" class="note" role="status"></span></div>
-      <div class="row danger"><button class="btn ghost" type="button" id="lo">התנתקות</button><button class="btn ghost" type="button" id="rs">איפוס התקדמות</button></div>
+      <div class="row danger"><button class="btn ghost" type="button" id="lo">התנתקות</button><button class="btn ghost" type="button" id="rs">איפוס התקדמות</button><button class="linkbtn del-l" type="button" id="del">מחיקת החשבון</button></div>
       <div id="rs-c" hidden class="confirm"><p>למחוק את כל ההתקדמות, הנקודות והתגים? אי אפשר לבטל.</p><button class="btn hot" type="button" id="rs-y">כן, לאפס</button><button class="btn ghost" type="button" id="rs-n">ביטול</button></div>
+      <div id="del-c" hidden class="confirm">
+        <p><b>למחוק את החשבון לצמיתות?</b> יימחקו השם, המייל, ההתקדמות, ההערות, התגים, התעודות, המסלול וההרשמה לרשימת ההמתנה. אי אפשר לשחזר.</p>
+        ${store.provider() === 'password' || (store.provider() === 'local' && u.pass) ? '<label class="fld" for="del-p"><span>כדי לאשר, כתבו את הסיסמה</span><input id="del-p" type="password" autocomplete="current-password"></label>' : store.provider() === 'google' ? '<p class="note">כדי לאשר, ייפתח חלון של Google להתחברות מחדש.</p>' : ''}
+        <p class="err" id="del-e" role="alert"></p>
+        <button class="btn danger-btn" type="button" id="del-y">כן, למחוק את החשבון</button><button class="btn ghost" type="button" id="del-n">ביטול</button>
+      </div>
     </form>
   </section>`,
   mount() {
@@ -437,6 +443,13 @@ V.me = () => {
     document.getElementById('rs').addEventListener('click', () => { vt(() => { document.getElementById('rs-c').hidden = false; }); });
     document.getElementById('rs-n').addEventListener('click', () => { vt(() => { document.getElementById('rs-c').hidden = true; }); });
     document.getElementById('rs-y').addEventListener('click', () => { store.resetProgress(); route(); });
+    document.getElementById('del').addEventListener('click', () => { vt(() => { document.getElementById('del-c').hidden = false; }); document.getElementById('del-p')?.focus(); });
+    document.getElementById('del-n').addEventListener('click', () => { vt(() => { document.getElementById('del-c').hidden = true; }); });
+    document.getElementById('del-y').addEventListener('click', async e => {
+      const btn = e.currentTarget, err = document.getElementById('del-e'); err.textContent = ''; btn.disabled = true; btn.textContent = 'מוחקים…';
+      try { await store.deleteAccount(document.getElementById('del-p')?.value); location.hash = ''; route(); toast('<b>החשבון נמחק</b><span>כל המידע שלכם הוסר. תמיד אפשר לחזור.</span>'); }
+      catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'כן, למחוק את החשבון'; }
+    });
   } };
 };
 

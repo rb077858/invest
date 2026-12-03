@@ -59,6 +59,9 @@ const FB_ERR = {
   'auth/invalid-email': 'כתובת המייל לא תקינה.',
   'auth/too-many-requests': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
   'auth/popup-closed-by-user': 'חלון ההתחברות נסגר לפני שהסתיים.',
+  'auth/requires-recent-login': 'מטעמי אבטחה צריך להתחבר מחדש ואז לנסות שוב.',
+  'auth/user-mismatch': 'התחברתם עם חשבון אחר. בחרו את החשבון שאותו רוצים למחוק.',
+  'auth/missing-password': 'כתבו את הסיסמה.',
   'auth/network-request-failed': 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.'
 };
 const fbErr = e => new Error(FB_ERR[e?.code] || 'משהו השתבש. נסו שוב.');
@@ -140,6 +143,34 @@ export const store = {
   async logout() {
     if (fb) { await fb.signOut(fb.auth); load().session = null; return; }
     const d = load(); d.session = null; save();
+  },
+  // ספק ההתחברות של המשתמש: 'password', 'google' או 'local'
+  provider() { if (!fb) return 'local'; const p = fb.auth.currentUser?.providerData?.map(x => x.providerId) || []; return p.includes('password') ? 'password' : 'google'; },
+  // מחיקת חשבון לצמיתות: המסמך ב-Firestore, ההרשמות לרשימת ההמתנה, המשתמש ב-Auth וכל מה שנשמר בדפדפן
+  async deleteAccount(pass) {
+    const wipeLocal = () => {
+      guestMem = { done: {}, quiz: {}, notes: {}, days: [], badges: {}, xp: 0 }; saveGuest();
+      try { sessionStorage.removeItem('madregot.ask'); sessionStorage.removeItem('madregot.ask.ctx'); } catch {}
+    };
+    if (!fb) {
+      const d = load(); if (!d.session) return;
+      const u = d.users[d.session];
+      if (u?.pass && u.pass !== await hash(pass || '')) throw new Error('הסיסמה לא נכונה.');
+      delete d.users[d.session]; d.waitlist = d.waitlist.filter(w => w.email !== u?.email); d.session = null; save(); wipeLocal(); return;
+    }
+    const cu = fb.auth.currentUser; if (!cu) return;
+    try {
+      // פעולה רגישה: Firebase דורש התחברות טרייה, אז מאמתים שוב לפני המחיקה
+      if (this.provider() === 'password') await fb.reauthenticateWithCredential(cu, fb.EmailAuthProvider.credential(cu.email, pass || ''));
+      else await fb.reauthenticateWithPopup(cu, new fb.GoogleAuthProvider());
+    } catch (e) { throw /invalid-credential|wrong-password|missing-password/.test(e?.code) ? new Error('הסיסמה לא נכונה.') : fbErr(e); }
+    clearTimeout(saveTimer);
+    const q = await fb.getDocs(fb.query(fb.collection(fb.db, 'waitlist'), fb.where('uid', '==', cu.uid)));
+    await Promise.all(q.docs.map(x => fb.deleteDoc(x.ref)));
+    await fb.deleteDoc(fb.doc(fb.db, 'users', cu.uid));
+    const d = load(); delete d.users[cu.uid]; d.session = null;
+    try { await fb.deleteUser(cu); } catch (e) { throw fbErr(e); }
+    wipeLocal();
   },
   update(fn) { const u = this.user(); if (!u) return; fn(u); save(); },
   async waitlist(entry) {
