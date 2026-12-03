@@ -254,27 +254,27 @@ export function timeMachine(el) {
       <button class="btn" id="tm-next" type="button">לשנה הבאה</button>
       <div class="tm-score">
         <div><small>התיק שלכם</small><b id="tm-me">₪0</b></div>
-        <div><small>המשקיע העצלן</small><b id="tm-lazy">₪0</b></div>
+        <div><small>המשקיע הסבלני</small><b id="tm-hold">₪0</b></div>
       </div>
-      <p class="note">מפקידים 1,000 ₪ בחודש. העצלן תמיד נשאר בשוק. מזומן מניב 2.5% בשנה. תשואות S&P 500 בקירוב, כולל דיבידנדים.</p>
+      <p class="note">מפקידים 1,000 ₪ בחודש. המשקיע הסבלני תמיד נשאר בשוק. מזומן מניב 2.5% בשנה. תשואות S&P 500 בקירוב, כולל דיבידנדים.</p>
     </div>
     <div class="res">
-      <div class="legend"><span class="sw acc"></span>אתם <span class="sw gro"></span>העצלן <span class="sw dash"></span>הפקדות</div>
+      <div class="legend"><span class="sw acc"></span>אתם <span class="sw gro"></span>המשקיע הסבלני <span class="sw dash"></span>הפקדות</div>
       <div class="fig tall"><svg id="tm-svg" role="img" aria-label="השוואת התיק שלכם מול משקיע שנשאר בשוק"></svg></div>
       <div id="tm-end" class="tm-end" hidden></div>
     </div>
   </div>`;
-  let i, inMkt, me, lazy, dep, hist;
+  let i, inMkt, me, hold, dep, hist;
   const svg = el.querySelector('#tm-svg');
-  const reset = () => { i = 0; inMkt = true; me = 0; lazy = 0; dep = 0; hist = [{ me: 0, lazy: 0, dep: 0, out: false }]; el.querySelector('#tm-end').hidden = true; el.querySelector('#tm-next').textContent = 'לשנה הבאה'; ui(); };
+  const reset = () => { i = 0; inMkt = true; me = 0; hold = 0; dep = 0; hist = [{ me: 0, hold: 0, dep: 0, out: false }]; el.querySelector('#tm-end').hidden = true; el.querySelector('#tm-next').textContent = 'לשנה הבאה'; ui(); };
   const draw = fig(svg, (W, H) => {
     const m = { l: 52, r: 16, t: 16, b: 28 }; const n = HIST.length;
-    const max = niceMax(Math.max(100000, ...hist.map(h => Math.max(h.me, h.lazy))));
+    const max = niceMax(Math.max(100000, ...hist.map(h => Math.max(h.me, h.hold))));
     const X = k => m.l + (W - m.l - m.r) * k / n, Y = v => H - m.b - (H - m.t - m.b) * v / max;
     let s = yAxis(W, H, m, max);
     hist.forEach((h, k) => { if (k && h.out) s += `<rect class="outz" x="${X(k - 1)}" y="${m.t}" width="${X(k) - X(k - 1)}" height="${H - m.t - m.b}"/>`; });
     const line = (key, c) => `<polyline class="ln ${c}" points="${hist.map((h, k) => `${X(k)},${Y(h[key])}`).join(' ')}"/>`;
-    s += line('dep', 'dash-l') + line('lazy', 'gro-l') + line('me', 'acc-l');
+    s += line('dep', 'dash-l') + line('hold', 'gro-l') + line('me', 'acc-l');
     const L = hist[hist.length - 1];
     if (hist.length > 1) s += `<circle cx="${X(hist.length - 1)}" cy="${Y(L.me)}" r="5" class="dot"/>`;
     s += xAxis(W, H, m, n, k => String(1995 + k));
@@ -289,16 +289,16 @@ export function timeMachine(el) {
       : `בשנה שעברה (${HIST[i - 1][0]}): ${HIST[i - 1][2]} המדד ${HIST[i - 1][1] >= 0 ? 'עלה' : 'ירד'} ב-${Math.abs(HIST[i - 1][1])}%.`;
     el.querySelector('#tm-in').classList.toggle('on', inMkt); el.querySelector('#tm-out').classList.toggle('on', !inMkt);
     el.querySelector('#tm-in').setAttribute('aria-pressed', inMkt); el.querySelector('#tm-out').setAttribute('aria-pressed', !inMkt);
-    countTo(el.querySelector('#tm-me'), me); countTo(el.querySelector('#tm-lazy'), lazy);
+    countTo(el.querySelector('#tm-me'), me); countTo(el.querySelector('#tm-hold'), hold);
     draw();
   }
   function step() {
     if (i >= HIST.length) { reset(); return; }
     const r = HIST[i][1] / 100, mr = Math.pow(1 + r, 1 / 12) - 1, cr = Math.pow(1.025, 1 / 12) - 1;
-    for (let k = 0; k < 12; k++) { lazy = lazy * (1 + mr) + 1000; me = me * (1 + (inMkt ? mr : cr)) + 1000; dep += 1000; }
+    for (let k = 0; k < 12; k++) { hold = hold * (1 + mr) + 1000; me = me * (1 + (inMkt ? mr : cr)) + 1000; dep += 1000; }
     // הקו נמשך בהדרגה אל השנה החדשה
     const prev = hist[hist.length - 1], pt = { ...prev, out: !inMkt }; hist.push(pt); i++;
-    const target = { me, lazy, dep }, t0 = performance.now(), btn = el.querySelector('#tm-next');
+    const target = { me, hold, dep }, t0 = performance.now(), btn = el.querySelector('#tm-next');
     if (!calm()) {
       btn.disabled = true;
       const tick = t => { const k = Math.min(1, (t - t0) / 450), e = 1 - (1 - k) ** 2;
@@ -307,10 +307,12 @@ export function timeMachine(el) {
       requestAnimationFrame(tick);
     } else Object.assign(pt, target);
     if (i >= HIST.length) {
-      const diff = me - lazy, outs = hist.filter(h => h.out).length;
+      const diff = me - hold, outs = hist.filter(h => h.out).length;
       const end = el.querySelector('#tm-end'); end.hidden = false;
-      end.innerHTML = `<b>${diff >= -1 ? 'כל הכבוד, נשארתם צמודים לשוק.' : `תזמון השוק עלה לכם ${ils(-diff)}.`}</b>
-        <span>הפקדתם ${ils(dep)}. העצלן סיים עם ${ils(lazy)} ואתם עם ${ils(me)}. ישבתם במזומן ${outs} שנים.</span>`;
+      end.innerHTML = `<b>${Math.abs(diff) < hold * 0.01 ? 'נשארתם צמודים לשוק. בדיוק כמו המשקיע הסבלני.'
+          : diff > 0 ? `ניצחתם את המשקיע הסבלני ב-${ils(diff)}. הפעם התזמון עבד, אבל מעטים מצליחים לחזור על זה בזמן אמת, בלי לדעת מה יקרה בשנה הבאה.`
+          : `תזמון השוק עלה לכם ${ils(-diff)}.`}</b>
+        <span>הפקדתם ${ils(dep)}. המשקיע הסבלני סיים עם ${ils(hold)} ואתם עם ${ils(me)}. ישבתם במזומן ${outs} שנים.</span>`;
       el.querySelector('#tm-next').textContent = 'לשחק שוב';
     }
     ui();
