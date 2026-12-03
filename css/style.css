@@ -265,6 +265,11 @@ polygon.band2{fill:color-mix(in srgb,var(--blue) 30%,transparent)}
 .auth .card{width:min(440px,100%)}
 .err{color:var(--red);min-height:1.2em;margin:0}
 .alt{margin:0;text-align:center}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:14px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.gbtn{gap:10px;color:var(--ink)}
+.gbtn svg{width:22px;height:22px}
+.linkbtn{background:none;border:0;color:var(--blueT);font:500 15px Heebo,sans-serif;cursor:pointer;justify-self:start;min-height:44px;padding:0}
 .plans{list-style:none;padding:0;display:grid;gap:12px}
 .plans li{display:grid;gap:2px;padding:16px 18px;border-radius:12px;background:var(--soft);border-inline-start:5px solid var(--hot)}
 .plans span{color:var(--mute);font-size:16px}

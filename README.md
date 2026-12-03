@@ -19,12 +19,33 @@ python3 -m http.server 8000
 | `index.html` | שלד האתר, ניווט ופוטר |
 | `css/style.css` | עיצוב (RTL, מצב כהה, מובייל) |
 | `js/data.js` | תוכן הקורסים, הבחנים, המילון והתגים |
-| `js/store.js` | משתמשים והתקדמות (כרגע ב-localStorage) |
+| `js/store.js` | משתמשים והתקדמות: Firebase, או localStorage במצב הדגמה |
+| `js/firebase-config.js` | הגדרות הפרויקט ב-Firebase |
+| `firestore.rules`, `firebase.json` | חוקי אבטחה ופריסה |
 | `js/sims.js` | מחשבונים וסימולציות |
 | `js/app.js` | ניתוב (hash) ועמודים |
 
+## חיבור ל-Firebase
+בלי קונפיגורציה האתר עובד במצב הדגמה (localStorage). כדי לעבור לענן:
+
+1. ב-[Firebase Console](https://console.firebase.google.com) יוצרים פרויקט ומוסיפים Web app.
+2. **Authentication → Sign-in method**: מפעילים Email/Password ו-Google.
+3. **Firestore Database**: יוצרים מסד נתונים (Production mode).
+4. מדביקים את ה-`firebaseConfig` בקובץ `js/firebase-config.js` (ערכים ציבוריים, לא סוד).
+5. מעלים את חוקי האבטחה ואת האתר:
+   ```bash
+   npm i -g firebase-tools
+   firebase login
+   firebase use --add        # בוחרים את הפרויקט
+   firebase deploy           # חוקי Firestore + אחסון האתר
+   ```
+   אפשר גם להדביק ידנית את `firestore.rules` ב-Console תחת Firestore → Rules.
+6. אם האתר יושב על דומיין משלכם: **Authentication → Settings → Authorized domains** ← להוסיף אותו.
+
+מבנה הנתונים: `users/{uid}` (התקדמות, הערות, פרופיל) ו-`waitlist` (רשימת ההמתנה לליווי, הוספה בלבד).
+
 ## הצעדים הבאים
-- להחליף את `store.js` בשרת אמיתי (למשל Supabase או Firebase) כדי שחשבונות יישמרו בין מכשירים.
+- להעביר את חישוב הנקודות והתגים ל-Cloud Functions, כדי שמשתמש לא יוכל לערוך אותם בעצמו.
 - להוסיף סליקה לקורסים בתשלום ולליווי האישי.
 - להוסיף סרטונים לשיעורים (שדה `video` בכל שיעור ב-`data.js`).
 

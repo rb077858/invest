@@ -1,19 +1,33 @@
 // שכבת נתונים: משתמשים, התחברות והתקדמות.
-// גרסה זו שומרת הכול ב-localStorage של הדפדפן. כדי לעבור לשרת אמיתי
-// מחליפים רק את הפונקציות load/save ואת register/login בקריאות API.
+// שני מצבים:
+//  firebase – כשקיים firebaseConfig בקובץ js/firebase-config.js: התחברות ב-Firebase Auth
+//             (מייל+סיסמה וגוגל) והתקדמות במסמך users/{uid} ב-Firestore.
+//  local    – בלי קונפיגורציה: הכול נשמר ב-localStorage של הדפדפן (מצב הדגמה).
 import { COURSES, BADGES, RANKS } from './data.js';
 
 const KEY = 'madregot.v1';
-let mem = null;
+const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+let mem = null, fb = null, saveTimer = null;
 
 function load() {
   if (mem) return mem;
-  try { mem = JSON.parse(localStorage.getItem(KEY)) || null; } catch { mem = null; }
+  if (!fb) { try { mem = JSON.parse(localStorage.getItem(KEY)) || null; } catch { mem = null; } }
   if (!mem || typeof mem !== 'object') mem = { users: {}, session: null, waitlist: [] };
   mem.users ||= {}; mem.waitlist ||= [];
   return mem;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* מצב פרטי: נשאר בזיכרון */ } }
+function save() {
+  if (fb) {
+    const u = store.user(); if (!u) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const { pass, ...data } = u;
+      fb.setDoc(fb.doc(fb.db, 'users', mem.session), { ...data, updated: Date.now() }).catch(e => console.error('שמירה נכשלה', e));
+    }, 300);
+    return;
+  }
+  try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* מצב פרטי: נשאר בזיכרון */ }
+}
 
 async function hash(s) {
   try {
@@ -27,23 +41,102 @@ const blank = (name, email) => ({
   profile: { goal: '', monthly: 1000, risk: null }, xp: 0
 });
 
+const FB_ERR = {
+  'auth/email-already-in-use': 'כבר קיים חשבון עם המייל הזה. נסו להתחבר.',
+  'auth/invalid-credential': 'המייל או הסיסמה לא נכונים.',
+  'auth/wrong-password': 'המייל או הסיסמה לא נכונים.',
+  'auth/user-not-found': 'המייל או הסיסמה לא נכונים.',
+  'auth/weak-password': 'הסיסמה צריכה לפחות 6 תווים.',
+  'auth/invalid-email': 'כתובת המייל לא תקינה.',
+  'auth/too-many-requests': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
+  'auth/popup-closed-by-user': 'חלון ההתחברות נסגר לפני שהסתיים.',
+  'auth/network-request-failed': 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.'
+};
+const fbErr = e => new Error(FB_ERR[e?.code] || 'משהו השתבש. נסו שוב.');
+
+// טוען את המסמך של המשתמש המחובר אל הזיכרון
+async function adopt(fu) {
+  const d = load();
+  if (!fu) { d.session = null; return; }
+  const snap = await fb.getDoc(fb.doc(fb.db, 'users', fu.uid));
+  if (!snap.exists() && d.users[fu.uid]) { d.session = fu.uid; return; } // נוצר הרגע ב-register
+  const base = blank(fu.displayName || (fu.email || '').split('@')[0] || 'משקיע', fu.email || '');
+  const data = snap.exists() ? snap.data() : {};
+  d.users[fu.uid] = { ...base, ...data, profile: { ...base.profile, ...(data.profile || {}) } };
+  d.session = fu.uid;
+  if (!snap.exists()) save();
+}
+
 export const store = {
+  mode: 'local',
+
+  // נקרא פעם אחת בעליית האתר. onChange נקרא כשמצב ההתחברות משתנה.
+  async init(onChange) {
+    let cfg = null;
+    try { cfg = (await import('./firebase-config.js')).firebaseConfig; } catch { cfg = null; }
+    if (!cfg?.apiKey) return;
+    try {
+      const [app, auth, fs] = await Promise.all([
+        import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')
+      ]);
+      const a = app.initializeApp(cfg);
+      fb = { ...auth, ...fs, auth: auth.getAuth(a), db: fs.getFirestore(a) };
+      fb.auth.languageCode = 'he';
+      mem = null; load(); this.mode = 'firebase';
+      let first = true;
+      await new Promise(res => auth.onAuthStateChanged(fb.auth, async fu => {
+        try { await adopt(fu); } catch (e) { console.error(e); }
+        if (first) { first = false; res(); } else onChange && onChange();
+      }));
+    } catch (e) {
+      console.error('Firebase לא נטען, עוברים למצב מקומי', e);
+      fb = null; mem = null; this.mode = 'local';
+    }
+  },
+
   user() { const d = load(); return d.session ? d.users[d.session] || null : null; },
   async register(name, email, pass) {
+    if (fb) {
+      try {
+        const c = await fb.createUserWithEmailAndPassword(fb.auth, email.trim(), pass);
+        await fb.updateProfile(c.user, { displayName: name.trim() });
+        load().users[c.user.uid] = blank(name.trim(), c.user.email); mem.session = c.user.uid; save();
+        return this.user();
+      } catch (e) { throw fbErr(e); }
+    }
     const d = load(); email = email.trim().toLowerCase();
     if (d.users[email]) throw new Error('כבר קיים חשבון עם המייל הזה. נסו להתחבר.');
     d.users[email] = { ...blank(name.trim(), email), pass: await hash(pass) };
     d.session = email; save(); return d.users[email];
   },
   async login(email, pass) {
+    if (fb) {
+      try { const c = await fb.signInWithEmailAndPassword(fb.auth, email.trim(), pass); await adopt(c.user); return this.user(); }
+      catch (e) { throw fbErr(e); }
+    }
     const d = load(); email = email.trim().toLowerCase();
     const u = d.users[email];
     if (!u || u.pass !== await hash(pass)) throw new Error('המייל או הסיסמה לא נכונים.');
     d.session = email; save(); return u;
   },
-  logout() { const d = load(); d.session = null; save(); },
+  async google() {
+    if (!fb) throw new Error('התחברות עם גוגל זמינה רק כשהאתר מחובר ל-Firebase.');
+    try { const c = await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider()); await adopt(c.user); return this.user(); }
+    catch (e) { throw fbErr(e); }
+  },
+  async resetPassword(email) {
+    if (!fb) throw new Error('איפוס סיסמה זמין רק כשהאתר מחובר ל-Firebase.');
+    try { await fb.sendPasswordResetEmail(fb.auth, email.trim()); } catch (e) { throw fbErr(e); }
+  },
+  async logout() {
+    if (fb) { await fb.signOut(fb.auth); load().session = null; return; }
+    const d = load(); d.session = null; save();
+  },
   update(fn) { const u = this.user(); if (!u) return; fn(u); save(); },
-  waitlist(entry) { const d = load(); d.waitlist.push({ ...entry, at: Date.now() }); save(); },
+  async waitlist(entry) {
+    if (fb) { await fb.addDoc(fb.collection(fb.db, 'waitlist'), { ...entry, at: Date.now(), uid: load().session || null }); return; }
+    const d = load(); d.waitlist.push({ ...entry, at: Date.now() }); save();
+  },
 
   // ---- התקדמות ----
   lessonKey: (c, s, l) => `${c}-${s}-${l}`,
