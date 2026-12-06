@@ -613,18 +613,28 @@ function localReply(q, kid) {
     + (r.lessons.length ? `<p>${kid ? 'שיעורים שמסבירים את זה:' : 'שיעורים שיכולים לעזור:'}</p><ul>${r.lessons.map(x => `<li><a class="ref" href="#lesson-${x.c.id}-${x.s}-${x.i}">${x.l.t}</a> <small>${x.c.title}</small></li>`).join('')}</ul>` : '');
 }
 const ASK_KEY = 'madregot.ask';
+// גיל לצורך המדריך החכם: מהשאלון, ואם לא מילאו אותו, מהתשובה הקצרה בצ'אט
+function aiAge(u) {
+  const p = store.path(); if (p) return isAdult(p) ? 'adult' : 'minor';
+  const a = u?.profile?.adult; return a === true ? 'adult' : a === false ? 'minor' : null;
+}
 V.ask = () => {
-  const p = store.path(), u = store.user(); const kid = isKid(p);
-  const smart = store.mode === 'firebase' && !!u && isAdult(p);
+  const p = store.path(), u = store.user(), fbOn = store.mode === 'firebase', age = aiAge(u);
+  const kid = isKid(p) || age === 'minor';
+  const smart = fbOn && !!u && age === 'adult';
+  const needAge = fbOn && !!u && age === null;
+  const guestAI = fbOn && !u && !kid;
   let ctx = null; try { ctx = JSON.parse(sessionStorage.getItem(ASK_KEY + '.ctx')); } catch {}
   const chips = kid ? ['מה זה מניה?', 'איך חוסכים לאופניים?', 'מה זה ריבית?', 'מה זה מדד?']
     : ['מה ההבדל בין קרן מחקה ל-ETF?', 'כמה לשים בקרן ביטחון?', 'למה דמי ניהול כל כך חשובים?', 'איך מתחילים עם 500 ₪ בחודש?'];
-  const note = smart ? `המדריך החכם (Gemini) עונה על שאלות לימודיות. הוא לא נותן ייעוץ השקעות אישי, ויכול לטעות. נשארו לכם היום ${store.aiLeft('chat', DAILY.chat)} שאלות.`
-    : kid || !p ? 'המדריך מחפש בשבילכם במילון ובכל השיעורים באתר.'
-    : !u ? 'כרגע המדריך מחפש במילון ובשיעורים. <a href="#signup">משתמשים רשומים</a> מקבלים את המדריך החכם, שעונה במילים שלו.'
-    : 'כרגע המדריך מחפש במילון ובשיעורים.';
+  const note = smart ? `עונה על שאלות לימודיות במילים שלו. לא נותן ייעוץ השקעות אישי, ויכול לטעות. נשארו לכם היום ${store.aiLeft('chat', DAILY.chat)} שאלות.`
+    : needAge ? 'עוד שאלה אחת קטנה, ומפעילים את המדריך החכם.'
+    : kid ? (u || age === 'minor' ? 'המדריך החכם זמין מגיל 18. בשבילכם אני מחפש הסברים במילון ובכל השיעורים באתר.' : 'המדריך מחפש בשבילכם במילון ובכל השיעורים באתר.')
+    : guestAI ? 'כרגע: חיפוש במילון ובשיעורים. המדריך החכם (Gemini) נפתח עם חשבון חינם.'
+    : 'המדריך מחפש בשבילכם במילון ובכל השיעורים באתר.';
+  const tag = smart ? '<span class="ai-tag on" title="התשובות נכתבות על ידי Gemini">✦ Gemini</span>' : '<span class="ai-tag">חיפוש באתר</span>';
   return { html: `<section class="band narrow ask">
-    <div class="ask-h"><h1>${kid ? 'יש לכם שאלה?' : 'שאלו את המדריך'}</h1>${smart ? '<button class="linkbtn" type="button" id="clr">שיחה חדשה</button>' : ''}</div>
+    <div class="ask-h"><h1>${kid ? 'יש לכם שאלה?' : 'שאלו את המדריך'} ${tag}</h1>${smart ? '<button class="linkbtn" type="button" id="clr">שיחה חדשה</button>' : ''}</div>
     <p class="note ask-note">${note}</p>
     <div class="chat" id="chat" aria-live="polite"></div>
     <div class="chips" id="chips">${chips.map(c => `<button type="button" class="pill">${c}</button>`).join('')}</div>
@@ -645,6 +655,14 @@ V.ask = () => {
     const hello = kid ? '<p>היי! אני המדריך. כתבו לי מילה או שאלה, ואחפש לכם הסבר פשוט ושיעור שמתאים.</p>'
       : smart ? `<p>היי${u ? ' ' + esc(u.name) : ''}. אפשר לשאול אותי כל דבר על חיסכון, השקעות לטווח ארוך, פנסיה או החומר בקורסים.</p>` : '<p>היי. כתבו שאלה או מונח, ואמצא לכם הסבר ושיעורים מתאימים.</p>';
     bubble('model', hello);
+    // משתמש רשום שלא אמר בן כמה הוא: שואלים פעם אחת, ומפעילים
+    if (needAge) {
+      const g = bubble('model sys', `<p><b>המדריך החכם מבוסס Gemini</b> ועונה במילים שלו על כל שאלה. לפי תנאי השימוש של Google הוא מיועד לבני 18 ומעלה. בני כמה אתם?</p>
+        <div class="row"><button type="button" class="btn hot sm" data-age="1">18 ומעלה</button><button type="button" class="btn ghost sm" data-age="0">מתחת ל-18</button></div>`);
+      g.querySelectorAll('[data-age]').forEach(b => b.addEventListener('click', () => { store.update(x => { x.profile.adult = b.dataset.age === '1'; }); route(); }));
+    }
+    if (guestAI) bubble('model sys', `<p><b>רוצים תשובות אמיתיות, במילים של המדריך?</b> המדריך החכם (Gemini) מסביר כל שאלה על חיסכון, השקעות ופנסיה, ומכיר את החומר בקורסים. הוא פתוח למשתמשים רשומים, בחינם.</p>
+      <div class="row"><a class="btn hot sm" href="#signup">פתיחת חשבון חינם</a><a class="btn ghost sm" href="#login">כניסה</a></div>`);
     hist.forEach(m => bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : (m.html || md(m.text))));
     toEnd(false);
     // מקלדת בטלפון: הצ'אט ממלא בדיוק את החלק הגלוי של המסך, בלי שהעמוד יקפוץ
